@@ -289,13 +289,17 @@ def fetch_twse_amounts(day, errors=None):
         return None
     entries = {}
     for _, row in twse_tables(payload):
-        category = classify_twse_investor(find_value(row, "項目", "Investor", "名稱"))
+        category = classify_twse_investor(find_value(row, "項目", "單位名稱", "Investor", "名稱"))
         entry = amount_entry(row)
         if category and entry:
             entries[category] = entry
-    foreign = add_entries(entries.get("foreign"), entries.get("foreignDealer"))
+    # Foreign dealers are included in TWSE's dealer amounts and total, so use
+    # the published foreign/mainland row without adding foreign dealers again.
+    foreign = entries.get("foreign")
     dealer = add_entries(entries.get("dealerSelf"), entries.get("dealerHedge"))
     if not (foreign or entries.get("trust") or dealer):
+        if errors is not None:
+            errors.append({"source": "TWSE 三大法人買賣金額", "message": "官方資料欄位無法辨識。"})
         return None
     return {
         "date": normalize_date(payload.get("date")) or day,
@@ -361,10 +365,10 @@ def tpex_amount_categories(rows, expected_day):
             category = "total"
         elif "trust" in investor or "投信" in investor:
             category = "trust"
-        elif "dealer" in investor or "自營商" in investor:
-            category = "dealer"
         elif "foreign" in investor or "外資" in investor:
             category = "foreign"
+        elif "dealer" in investor or "自營商" in investor:
+            category = "dealer"
         else:
             continue
         entry = amount_entry(row)
@@ -381,7 +385,7 @@ def tpex_stock_net(row, category):
             continue
         if category == "trust" and ("trust" in normalized or "投信" in normalized):
             candidates.append(value)
-        elif category == "dealer" and ("dealers" in normalized or "dealers" in normalized or "自營商" in normalized):
+        elif category == "dealer" and ((normalized.startswith("dealers") and "foreign" not in normalized) or ("自營商" in normalized and "外資" not in normalized)):
             candidates.append(value)
         elif category == "foreign" and (("foreigninvestors" in normalized) or ("外資" in normalized and "自營商" not in normalized)):
             candidates.append(value)
