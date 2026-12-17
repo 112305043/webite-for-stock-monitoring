@@ -7,6 +7,8 @@ const industryByCode = {
 const pageNames=["market","institutions","industries","asic"];
 let marketData=null;
 let selectedIndustry="全部";
+let trendDays=5;
+let rankOrder="buy";
 
 function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function numeric(value){if(value===null||value===undefined||value==="")return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;}
@@ -24,6 +26,19 @@ function setChange(targetId,change,pct){
 
 document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.goto)));
+document.querySelectorAll("[data-trend-days]").forEach(button=>button.addEventListener("click",()=>{
+  trendDays=Number(button.dataset.trendDays)||5;
+  document.querySelectorAll("[data-trend-days]").forEach(item=>item.classList.toggle("active",item===button));
+  renderInstitutionTrend();
+}));
+document.getElementById("trend-investor").addEventListener("change",renderInstitutionTrend);
+document.getElementById("rank-market").addEventListener("change",renderInstitutionRanks);
+document.getElementById("rank-investor").addEventListener("change",renderInstitutionRanks);
+document.querySelectorAll("[data-rank-order]").forEach(button=>button.addEventListener("click",()=>{
+  rankOrder=button.dataset.rankOrder;
+  document.querySelectorAll("[data-rank-order]").forEach(item=>item.classList.toggle("active",item===button));
+  renderInstitutionRanks();
+}));
 function showPage(name){
   document.querySelectorAll(".page").forEach(el=>el.classList.toggle("active",el.id===`page-${name}`));
   document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.page===name));
@@ -77,6 +92,55 @@ function renderMarket(){
   document.getElementById("market-data-badge").innerHTML=overallDate?`<i></i>官方盤後資料 · ${dateText(overallDate)}`:"<i></i>官方指數資料尚未提供";
   renderStocks(quotes);
   renderSectors(Array.isArray(marketData?.sectors)?marketData.sectors:[]);
+  renderInstitutions();
+}
+
+const investorNames={foreign:"外資",trust:"投信",dealer:"自營商"};
+function amountYi(value){const n=numeric(value);return n===null?"--":`${n>0?"+":""}${(n/100000000).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2})}`;}
+function amountTable(market){
+  const tbody=document.getElementById(market==="twse"?"twse-amount-table":"tpex-amount-table");
+  const record=marketData?.institutions?.markets?.[market];
+  if(!record){tbody.innerHTML="<tr><td colspan='4'>此市場尚無同日官方法人金額。</td></tr>";return;}
+  const rows=[...Object.keys(investorNames).map(key=>[investorNames[key],record[key]]),["三大法人合計",record.total]];
+  tbody.innerHTML=rows.map(([label,entry])=>entry?`<tr><td>${label}</td><td>${amountYi(entry.buy)}</td><td>${amountYi(entry.sell)}</td><td class="${Number(entry.net)>0?"num-positive":Number(entry.net)<0?"num-negative":""}">${amountYi(entry.net)}</td></tr>`:`<tr><td>${label}</td><td colspan="3">官方資料尚未提供</td></tr>`).join("");
+}
+function renderInstitutions(){
+  const data=marketData?.institutions||{},date=data.date;
+  document.getElementById("inst-data-pill").innerHTML=date?`<i></i>官方盤後法人資料 · ${dateText(date)}`:"<i></i>官方法人資料尚未提供";
+  document.getElementById("inst-amount-date").textContent=`資料日期 ${dateText(date)} · 單位：億元`;
+  document.getElementById("inst-stock-date").textContent=`資料日期 ${dateText(date)} · 單位：股`;
+  amountTable("twse");amountTable("tpex");
+  const flowBrief=document.getElementById("flow-brief"),flowDate=document.getElementById("flow-brief-date");
+  const twse=data.markets?.twse;
+  flowDate.textContent=date?`官方資料 · ${dateText(date)}`:"官方資料尚未提供";
+  if(twse){
+    flowBrief.innerHTML=`<div class="brief-flows">${Object.keys(investorNames).map(key=>{const entry=twse[key];return `<div class="brief-flow"><span>${investorNames[key]} · 上市買賣超</span><strong class="${Number(entry?.net)>0?"up":Number(entry?.net)<0?"down":""}">${amountYi(entry?.net)} 億</strong></div>`;}).join("")}</div><p class="source-note">${dateText(date)} TWSE 官方統計，金額單位為新台幣億元。</p>`;
+  }else flowBrief.innerHTML="<p class='body-copy'>上市市場法人金額暫無同日官方資料，資料公布後會自動更新。</p>";
+  renderInstitutionTrend();renderInstitutionRanks();renderSynchronizedStocks();
+}
+function renderInstitutionTrend(){
+  const target=document.getElementById("institution-trend"),key=document.getElementById("trend-investor").value;
+  const history=Array.isArray(marketData?.institutions?.history)?marketData.institutions.history:[];
+  const rows=history.filter(row=>row?.[key]?.net!==null&&row?.[key]?.net!==undefined).slice(-trendDays);
+  if(!rows.length){target.innerHTML="<p class='body-copy'>目前沒有可呈現的上市市場法人歷史資料。</p>";return;}
+  const values=rows.map(row=>Number(row[key].net)/100000000),max=Math.max(...values.map(Math.abs),0.01);
+  target.innerHTML=`<div class="institution-bars">${rows.map((row,index)=>{const value=values[index],height=Math.max(2,Math.abs(value)/max*44);return `<div class="institution-bar-column" title="${dateText(row.date)}　${signed(value,2," 億")}"><div class="bar-space"><i class="bar-zero"></i><i class="bar-value ${value<0?"negative":""}" style="${value>=0?`height:${height}%;bottom:50%`:`height:${height}%;top:50%`}"></i></div><small>${dateText(row.date).slice(5)}</small><span class="${value>0?"up":value<0?"down":""}">${signed(value,1)}</span></div>`;}).join("")}</div><p class="source-note">${investorNames[key]} · 上市市場 · 買賣超（新台幣億元）</p>`;
+}
+function renderInstitutionRanks(){
+  const target=document.getElementById("institution-rank-table"),market=document.getElementById("rank-market").value,key=document.getElementById("rank-investor").value;
+  let rows=Array.isArray(marketData?.institutions?.stocks)?marketData.institutions.stocks.filter(row=>market==="全部"||row.market===market):[];
+  rows=rows.filter(row=>Number(row[key]||0)!==0).sort((a,b)=>rankOrder==="buy"?Number(b[key])-Number(a[key]):Number(a[key])-Number(b[key])).slice(0,20);
+  target.innerHTML=rows.length?rows.map(row=>`<tr><td>${esc(row.code)}</td><td>${esc(row.name)}</td><td>${esc(row.market)}</td><td class="${Number(row.foreignNet)>0?"num-positive":Number(row.foreignNet)<0?"num-negative":""}">${signed(row.foreignNet,0)}</td><td class="${Number(row.trustNet)>0?"num-positive":Number(row.trustNet)<0?"num-negative":""}">${signed(row.trustNet,0)}</td><td class="${Number(row.dealerNet)>0?"num-positive":Number(row.dealerNet)<0?"num-negative":""}">${signed(row.dealerNet,0)}</td><td class="${Number(row.totalNet)>0?"num-positive":Number(row.totalNet)<0?"num-negative":""}">${signed(row.totalNet,0)}</td></tr>`).join(""):"<tr><td colspan='7'>此範圍目前沒有可用的官方法人個股資料。</td></tr>";
+}
+function renderSynchronizedStocks(){
+  const stocks=Array.isArray(marketData?.institutions?.stocks)?marketData.institutions.stocks:[];
+  const render=(negative)=>{
+    const matching=stocks.filter(row=>[row.foreignNet,row.trustNet,row.dealerNet].every(value=>negative?Number(value)<0:Number(value)>0));
+    matching.sort((a,b)=>negative?Number(a.totalNet)-Number(b.totalNet):Number(b.totalNet)-Number(a.totalNet));
+    return matching.slice(0,8).map(row=>`<div class="sync-row"><span>${esc(row.code)}</span><b>${esc(row.name)}</b><small>${esc(row.market)} · ${signed(row.totalNet,0)} 股</small></div>`).join("")||"<p class='body-copy'>當日無符合條件的標的。</p>";
+  };
+  document.getElementById("sync-buy-list").innerHTML=render(false);
+  document.getElementById("sync-sell-list").innerHTML=render(true);
 }
 
 function stockRows(items){
