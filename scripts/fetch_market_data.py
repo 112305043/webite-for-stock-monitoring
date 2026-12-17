@@ -427,7 +427,7 @@ def fetch_tpex_institutions(expected_day, errors):
     if summary_categories:
         amounts = {
             "date": expected_day, "unit": "元", "scope": "上櫃市場",
-            "foreign": summary_categories.get("foreign"), "trust": summary_categories.get("trust"),
+            "foreign": ({key: summary_categories["total"][key] - summary_categories["trust"][key] - summary_categories["dealer"][key] for key in ("buy", "sell", "net")} if all(summary_categories.get(key) for key in ("total", "trust", "dealer")) else summary_categories.get("foreign")), "trust": summary_categories.get("trust"),
             "dealer": summary_categories.get("dealer"), "total": summary_categories.get("total") or add_entries(*summary_categories.values()),
             "source": "TPEx tpex_3insti_summary",
         }
