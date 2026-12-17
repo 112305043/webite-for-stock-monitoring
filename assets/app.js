@@ -96,13 +96,13 @@ function renderMarket(){
 }
 
 const investorNames={foreign:"外資",trust:"投信",dealer:"自營商"};
-function amountYi(value){const n=numeric(value);return n===null?"--":`${n>0?"+":""}${(n/100000000).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2})}`;}
+function amountYi(value,showSign=false){const n=numeric(value);return n===null?"--":`${showSign&&n>0?"+":""}${(n/100000000).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2})}`;}
 function amountTable(market){
   const tbody=document.getElementById(market==="twse"?"twse-amount-table":"tpex-amount-table");
   const record=marketData?.institutions?.markets?.[market];
   if(!record){tbody.innerHTML="<tr><td colspan='4'>此市場尚無同日官方法人金額。</td></tr>";return;}
   const rows=[...Object.keys(investorNames).map(key=>[investorNames[key],record[key]]),["三大法人合計",record.total]];
-  tbody.innerHTML=rows.map(([label,entry])=>entry?`<tr><td>${label}</td><td>${amountYi(entry.buy)}</td><td>${amountYi(entry.sell)}</td><td class="${Number(entry.net)>0?"num-positive":Number(entry.net)<0?"num-negative":""}">${amountYi(entry.net)}</td></tr>`:`<tr><td>${label}</td><td colspan="3">官方資料尚未提供</td></tr>`).join("");
+  tbody.innerHTML=rows.map(([label,entry])=>entry?`<tr><td>${label}</td><td>${amountYi(entry.buy)}</td><td>${amountYi(entry.sell)}</td><td class="${Number(entry.net)>0?"num-positive":Number(entry.net)<0?"num-negative":""}">${amountYi(entry.net,true)}</td></tr>`:`<tr><td>${label}</td><td colspan="3">官方資料尚未提供</td></tr>`).join("");
 }
 function renderInstitutions(){
   const data=marketData?.institutions||{},date=data.date;
@@ -114,7 +114,7 @@ function renderInstitutions(){
   const twse=data.markets?.twse;
   flowDate.textContent=date?`官方資料 · ${dateText(date)}`:"官方資料尚未提供";
   if(twse){
-    flowBrief.innerHTML=`<div class="brief-flows">${Object.keys(investorNames).map(key=>{const entry=twse[key];return `<div class="brief-flow"><span>${investorNames[key]} · 上市買賣超</span><strong class="${Number(entry?.net)>0?"up":Number(entry?.net)<0?"down":""}">${amountYi(entry?.net)} 億</strong></div>`;}).join("")}</div><p class="source-note">${dateText(date)} TWSE 官方統計，金額單位為新台幣億元。</p>`;
+    flowBrief.innerHTML=`<div class="brief-flows">${Object.keys(investorNames).map(key=>{const entry=twse[key];return `<div class="brief-flow"><span>${investorNames[key]} · 上市買賣超</span><strong class="${Number(entry?.net)>0?"up":Number(entry?.net)<0?"down":""}">${amountYi(entry?.net,true)} 億</strong></div>`;}).join("")}</div><p class="source-note">${dateText(date)} TWSE 官方統計，金額單位為新台幣億元。</p>`;
   }else flowBrief.innerHTML="<p class='body-copy'>上市市場法人金額暫無同日官方資料，資料公布後會自動更新。</p>";
   renderInstitutionTrend();renderInstitutionRanks();renderSynchronizedStocks();
 }
