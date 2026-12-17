@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="台灣市場洞察：整合台股市場、法人資金與產業研究的互動式展示平台。">
+  <title>台灣市場洞察｜台股與產業智慧分析</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#market" aria-label="台灣市場洞察首頁">
+        <span class="brand-mark">◈</span>
+        <span><strong>台灣市場洞察</strong><small>TAIWAN MARKET INTELLIGENCE</small></span>
+      </a>
+      <nav class="main-nav" aria-label="主要導覽">
+        <button class="nav-item active" data-page="market">⌂ <span>市場總覽</span></button>
+        <button class="nav-item" data-page="institutions">⇄ <span>法人動向</span></button>
+        <button class="nav-item" data-page="industries">◉ <span>產業分析</span></button>
+        <button class="nav-item" data-page="asic">⌘ <span>ASIC 知識庫</span></button>
+      </nav>
+      <div class="top-status"><i></i>展示資料</div>
+    </header>
+
+    <div class="ticker" aria-label="指數摘要">
+      <span><b>加權</b> 28,421.36 <em class="up">▲ 236.81 · +0.84%</em></span>
+      <span><b>櫃買</b> 268.42 <em class="up">▲ 2.97 · +1.12%</em></span>
+      <span><b>成交金額</b> 6,078 億</span>
+      <span><b>三大法人</b> <em class="up">+282.0 億</em></span>
+      <span class="ticker-date">2026.12.17 收盤示意</span>
+    </div>
+
+    <main>
+      <section class="page active" id="page-market">
+        <div class="page-heading">
+          <div><div class="eyebrow">TODAY PLAYBOOK · 2026.12.17</div><h1>今日市場摘要</h1><p>先看大盤，再沿著資金與產業線索深入觀察。</p></div>
+          <span class="data-pill"><i></i>假設資料 · 非即時行情</span>
+        </div>
+
+        <section class="panel market-brief">
+          <div><div class="eyebrow">MARKET STATUS</div><h2>偏多觀察</h2><p>示範盤面由半導體與 AI 伺服器領漲，三大法人合計買超。狀態文字只整理展示資料，不是交易訊號。</p></div>
+          <div class="brief-meta"><span>資料基準日</span><strong>2026 / 12 / 17</strong><span>更新時間</span><strong>盤後示意</strong></div>
+        </section>
+
+        <section class="metrics-grid">
+          <article class="panel metric"><span>加權指數</span><strong>28,421.36</strong><em class="up">+236.81　+0.84%</em><small>TAIEX · 成交值 4,832 億</small></article>
+          <article class="panel metric"><span>櫃買指數</span><strong>268.42</strong><em class="up">+2.97　+1.12%</em><small>TPEx · 成交值 1,246 億</small></article>
+          <article class="panel metric"><span>市場漲跌家數</span><strong>1,084 / 142 / 627</strong><em>上漲 / 平盤 / 下跌</em><small>上市櫃合計示意</small></article>
+          <article class="panel metric"><span>三大法人合計</span><strong class="up">+282.0 億</strong><em>外資 +201 · 投信 +52</em><small>自營商 +29 億</small></article>
+        </section>
+
+        <section class="panel search-panel">
+          <div class="section-head"><div><h2>搜尋個股</h2><p>在展示清單中查詢代號或名稱</p></div><span class="section-index">01 / SEARCH</span></div>
+          <form id="stock-search" class="search-form">
+            <label class="sr-only" for="stock-query">輸入股票代號或名稱</label>
+            <input id="stock-query" type="search" placeholder="例如 2330、台積電、世芯-KY" autocomplete="off">
+            <button class="primary-button" type="submit">搜尋標的 <span>→</span></button>
+          </form>
+          <div id="search-results" class="search-results" aria-live="polite"></div>
+        </section>
+
+        <section class="panel chart-panel">
+          <div class="section-head chart-heading"><div><div class="eyebrow">MARKET K-LINE</div><h2>大盤 K 線圖</h2></div><span class="section-index">02 / INDEX</span></div>
+          <div class="chart-controls">
+            <div class="segmented" role="group" aria-label="選擇指數">
+              <button class="choice active" data-index="taiex">加權</button><button class="choice" data-index="tpex">櫃買</button>
+            </div>
+            <div class="segmented" role="group" aria-label="選擇 K 線區間">
+              <button class="choice active" data-range="day">日 K</button><button class="choice" data-range="week">週 K</button><button class="choice" data-range="month">月 K</button>
+            </div>
+            <label class="toggle"><input id="ma-toggle" type="checkbox" checked><span></span>顯示均線</label>
+            <span class="chart-note">滑鼠移至 K 棒可查看 OHLC</span>
+          </div>
+          <div id="candle-chart" class="chart" role="img" aria-label="示意 K 線圖"></div>
+          <div class="chart-legend"><span><i class="legend-candle"></i>指數 K 線</span><span><i class="legend-ma5"></i>MA 5</span><span><i class="legend-ma20"></i>MA 20</span><span class="chart-disclaimer">模擬走勢，僅示範圖表操作。</span></div>
+        </section>
+
+        <details class="panel accordion" open>
+          <summary><span>⇄　資金流向・三大法人買賣超</span><span class="summary-note">近 20 個交易日 · 假設資料</span></summary>
+          <div class="accordion-body flow-layout">
+            <div><div class="section-head"><div><h3>法人買賣超趨勢</h3><p>新台幣億元</p></div><div class="segmented compact"><button class="choice active" data-flow-range="5">5 日</button><button class="choice" data-flow-range="20">20 日</button></div></div><div id="flow-chart" class="chart small-chart"></div></div>
+            <div class="flow-list"><h3>產業資金焦點</h3><p>產業漲跌幅 × 法人買超</p><div id="flow-industries"></div></div>
+          </div>
+        </details>
+
+        <details class="panel accordion" open>
+          <summary><span>◉　熱門產業觀察</span><span class="summary-note">類股漲跌 · 資金流向</span></summary>
+          <div class="accordion-body sector-layout"><div id="sector-chart" class="chart small-chart"></div><div class="breadth"><h3>市場寬度</h3><p>上市櫃漲跌家數示意</p><div class="breadth-row"><span>上漲</span><b>1,084</b><i><u style="width:58%"></u></i></div><div class="breadth-row"><span>平盤</span><b>142</b><i><u style="width:12%"></u></i></div><div class="breadth-row"><span>下跌</span><b>627</b><i class="down-bar"><u style="width:35%"></u></i></div></div></div>
+        </details>
+
+        <section class="panel research-callout"><div><div class="eyebrow">INDUSTRY RESEARCH</div><h2>產業表現背後，還有供應鏈與技術趨勢</h2><p>由 ASIC 客製化晶片開始，認識產業鏈角色、代表公司與研究觀察面向。</p></div><button class="text-button" data-goto="asic">查看 ASIC 知識庫　→</button></section>
+      </section>
+
+      <section class="page" id="page-institutions">
+        <div class="page-heading"><div><div class="eyebrow">INSTITUTIONAL FLOWS</div><h1>三大法人動向</h1><p>觀察外資、投信與自營商買賣超，以及法人關注標的。</p></div><span class="data-pill"><i></i>盤後彙整示意</span></div>
+        <section class="metrics-grid three-metrics"><article class="panel metric"><span>外資近 20 日</span><strong class="up">+1,137 億</strong><small>買賣超累計示意</small></article><article class="panel metric"><span>投信近 20 日</span><strong class="up">+468 億</strong><small>買賣超累計示意</small></article><article class="panel metric"><span>自營商近 20 日</span><strong class="up">+176 億</strong><small>買賣超累計示意</small></article></section>
+        <section class="panel"><div class="section-head"><div><h2>法人買賣超趨勢</h2><p>可切換近 5 日或近 20 日</p></div><div class="segmented compact"><button class="choice active" data-flow-range="5">5 日</button><button class="choice" data-flow-range="20">20 日</button></div></div><div id="flow-chart-large" class="chart large-chart"></div></section>
+        <section class="panel"><div class="section-head"><div><h2>法人買賣超排行</h2><p>外資、投信、自營商及合計金額均為假設數據</p></div><span class="section-index">單位：億元</span></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>產業</th><th>收盤價</th><th>漲跌幅</th><th>外資</th><th>投信</th><th>自營商</th><th>三大法人</th></tr></thead><tbody id="institution-table"></tbody></table></div></section>
+      </section>
+
+      <section class="page" id="page-industries">
+        <div class="page-heading"><div><div class="eyebrow">SECTOR INTELLIGENCE</div><h1>產業資金流向</h1><p>把產業漲跌幅和法人資金放在一起觀察。</p></div><span class="data-pill"><i></i>市場 × 產業</span></div>
+        <section class="panel"><div class="section-head"><div><h2>產業漲跌與法人資金</h2><p>橫軸為產業漲跌幅，右側數值為法人買賣超示意</p></div></div><div id="industry-bars" class="industry-list"></div></section>
+        <section class="panel"><div class="section-head"><div><h2>產業代表公司</h2><p>以本專案建置中的分類樣本呈現</p></div><select id="industry-filter" aria-label="篩選產業"><option value="全部">全部產業</option></select></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>產業</th><th>收盤價</th><th>漲跌幅</th><th>外資</th><th>投信</th><th>自營商</th><th>三大法人</th></tr></thead><tbody id="industry-table"></tbody></table></div></section>
+      </section>
+
+      <section class="page" id="page-asic">
+        <div class="page-heading"><div><div class="eyebrow">INDUSTRY KNOWLEDGE · ASIC</div><h1>ASIC 客製化晶片</h1><p>從設計委託到量產服務，認識台灣 ASIC 設計服務產業鏈。</p></div><span class="data-pill">研究導覽</span></div>
+        <section class="panel intro-panel"><div><div class="eyebrow">WHAT IS ASIC</div><h2>為特定任務打造的晶片</h2><p>ASIC（Application-Specific Integrated Circuit）是針對特定產品、工作負載或系統需求設計的積體電路。設計服務團隊可協助客戶從規格與架構、IP 整合、驗證、實體設計一路銜接晶圓製造、封裝測試及量產。</p></div><aside><span>核心觀察</span><strong>專用化 × 高效能</strong><small>AI / HPC、網通與資料中心是重要研究場景。</small></aside></section>
+        <section class="two-col"><article class="panel"><div class="section-head"><div><h2>ASIC 與 GPU 的角色差異</h2><p>概念性比較，實際效能依工作負載而異</p></div></div><div class="table-wrap"><table class="compare-table"><thead><tr><th>面向</th><th>ASIC</th><th>GPU</th></tr></thead><tbody><tr><td>設計目標</td><td>特定產品／工作負載</td><td>多種平行運算任務</td></tr><tr><td>彈性</td><td>依規格客製</td><td>可程式化、彈性較高</td></tr><tr><td>效能與功耗</td><td>可針對目標優化</td><td>通用性強，取決於架構</td></tr><tr><td>前期投入</td><td>設計、驗證與投片成本高</td><td>採購加速卡／平台為主</td></tr></tbody></table></div></article><article class="panel"><div class="section-head"><div><h2>常見應用領域</h2><p>從雲端運算延伸至終端裝置</p></div></div><div class="application-grid"><div><b>AI / HPC</b><small>加速器、雲端運算</small></div><div><b>資料中心</b><small>客製化運算與互連</small></div><div><b>網通</b><small>交換器、網路處理</small></div><div><b>車用電子</b><small>感測、控制與運算</small></div><div><b>消費電子</b><small>影像、音訊與控制</small></div><div><b>儲存系統</b><small>控制器與資料處理</small></div></div></article></section>
+        <section class="panel"><div class="section-head"><div><h2>產業鏈：從規格走到量產</h2><p>客製化晶片需要多個專業環節協同完成</p></div></div><div class="chain-grid"><article><span>01 · 定義</span><b>系統公司 / 客戶</b><small>規格、工作負載與商業需求</small></article><article><span>02 · 設計</span><b>ASIC 設計服務</b><small>架構、IP、整合與驗證</small></article><article><span>03 · 製造</span><b>晶圓代工</b><small>製程選擇、光罩與晶圓製造</small></article><article><span>04 · 封測</span><b>封裝與測試</b><small>先進封裝、測試與良率</small></article><article><span>05 · 導入</span><b>系統產品</b><small>驗證、出貨及持續迭代</small></article></div></section>
+        <section class="two-col"><article class="panel"><div class="section-head"><div><h2>台灣上市櫃觀察名單</h2><p>產業定位概述，不代表投資評等</p></div></div><div class="company-card"><span>3661</span><div><b>世芯-KY</b><small>ASIC / SoC 設計及量產服務；高複雜度專案</small></div><em>AI · HPC</em></div><div class="company-card"><span>3443</span><div><b>創意</b><small>客製化 IC 設計服務、系統整合與量產支援</small></div><em>ASIC · SoC</em></div><div class="company-card"><span>3035</span><div><b>智原</b><small>ASIC / SoC 設計與生產服務、矽智財</small></div><em>設計服務 · IP</em></div></article><article class="panel"><div class="section-head"><div><h2>趨勢與風險觀察</h2><p>持續追蹤產業能力與商業節奏</p></div></div><p class="body-copy">AI 與高效能運算帶動客製化需求；Chiplet、高頻寬記憶體與 2.5D / 3D 封裝，使系統整合能力更受重視。</p><div class="tag-list"><span>專案集中度</span><span>設計與量產時程</span><span>先進製程成本</span><span>客戶需求變化</span><span>供應鏈產能</span></div></article></section>
+        <section class="panel sources"><h3>公司公開資訊</h3><a href="https://www.alchip.com/public/index.php/tw/Investors/financials/overview" target="_blank" rel="noreferrer">世芯-KY 投資人關係 ↗</a><a href="https://www.guc-asic.com/tw/solutions/ASICDesignService/SoC" target="_blank" rel="noreferrer">創意 ASIC 設計服務 ↗</a><a href="https://www.faraday-tech.com/tw/content/IR/InvestorRelations" target="_blank" rel="noreferrer">智原投資人關係 ↗</a></section>
+      </section>
+    </main>
+    <footer>台灣市場洞察 · 僅供資訊整理與研究參考，不構成個別股票之投資建議。所有行情、K 線與法人數字均為假設展示資料。</footer>
+  </div>
+  <script src="assets/app.js"></script>
+</body>
+</html>
