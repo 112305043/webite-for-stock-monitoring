@@ -264,7 +264,7 @@ def classify_twse_investor(label):
     text = re.sub(r"\s+", "", str(label or ""))
     if "投信" in text:
         return "trust"
-    if "外資自營商" in text:
+    if "外資自營商" in text and "不含" not in text:
         return "foreignDealer"
     if "外資及陸資" in text or "外陸資" in text:
         return "foreign"
