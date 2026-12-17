@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta
+import sys
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "data" / "market.json"
 TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 TWSE_WEB = "https://www.twse.com.tw/rwd/zh"
+TWSE_OPEN = "https://openapi.twse.com.tw/v1"
 TPEX_OPEN = "https://www.tpex.org.tw/openapi/v1"
 
 INDUSTRY_BY_CODE = {
@@ -26,11 +29,14 @@ INDUSTRY_BY_CODE = {
 
 
 def fetch_json(url: str):
-    request = Request(url, headers={
-        "Accept": "application/json,text/plain,*/*",
-        "User-Agent": "TaiwanMarketIntelligence/1.0 (official public market data)",
-        "Referer": "https://www.twse.com.tw/",
-    })
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json,text/plain,*/*",
+            "User-Agent": "TaiwanMarketIntelligence/1.0 (official public market data)",
+            "Referer": "https://www.twse.com.tw/",
+        },
+    )
     with urlopen(request, timeout=60) as response:
         return json.loads(response.read().decode("utf-8-sig"))
 
@@ -81,7 +87,8 @@ def twse_tables(payload):
         tables = [payload]
     for table in tables:
         fields = table.get("fields") or []
-        for row in table.get("data") or []:
+        rows = table.get("data") or []
+        for row in rows:
             if isinstance(row, dict):
                 yield table, row
             elif fields and isinstance(row, (list, tuple)):
@@ -90,7 +97,7 @@ def twse_tables(payload):
 
 def fetch_twse_market(errors):
     today = datetime.now(TZ_TAIPEI).date()
-    for offset in range(11):
+    for offset in range(0, 11):
         requested = today - timedelta(days=offset)
         if requested.weekday() >= 5:
             continue
@@ -123,19 +130,34 @@ def fetch_twse_market(errors):
             elif direction in {"+", "＋", "▲"} and change is not None:
                 change = abs(change)
             if label == "發行量加權股價指數" and close is not None:
-                index = {"date": market_date, "close": close, "change": change, "changePct": change_pct, "source": "TWSE MI_INDEX"}
+                index = {
+                    "date": market_date,
+                    "close": close,
+                    "change": change,
+                    "changePct": change_pct,
+                    "source": "TWSE MI_INDEX",
+                }
             if "類指數" in label and close is not None and change_pct is not None:
                 sectors.append({"name": label.replace("類指數", ""), "changePct": change_pct})
+            # Some MI_INDEX responses label the index rows with the table heading.
             if close is not None and "發行量加權股價指數" in title and not index:
-                index = {"date": market_date, "close": close, "change": change, "changePct": change_pct, "source": "TWSE MI_INDEX"}
-
+                index = {
+                    "date": market_date,
+                    "close": close,
+                    "change": change,
+                    "changePct": change_pct,
+                    "source": "TWSE MI_INDEX",
+                }
         if index:
             quotes = parse_quotes(stock_rows, "上市", errors, default_date=market_date) if stock_rows else []
+            # Some releases omit individual closing quotes from MI_INDEX. In that
+            # case, request that exact date; never use the slower latest-day feed.
             if not quotes:
                 try:
                     quote_params = urlencode({"date": requested.strftime("%Y%m%d"), "response": "json"})
                     quote_payload = fetch_json(f"{TWSE_WEB}/afterTrading/STOCK_DAY_ALL?{quote_params}")
-                    quotes = parse_quotes([row for _, row in twse_tables(quote_payload)], "上市", errors, default_date=market_date)
+                    quote_rows = [row for _, row in twse_tables(quote_payload)]
+                    quotes = parse_quotes(quote_rows, "上市", errors, default_date=market_date)
                 except (HTTPError, URLError, TimeoutError, ValueError) as exc:
                     errors.append({"source": "TWSE 上市收盤行情", "message": str(exc)[:220]})
             return index, sectors, quotes
@@ -207,10 +229,229 @@ def parse_quotes(rows, market, errors, default_date=None):
             change = None
         previous_close = close - change if change is not None else None
         pct = (change / previous_close * 100) if change is not None and previous_close and previous_close > 0 else None
-        result.append({"code": code, "name": name, "market": market, "industry": INDUSTRY_BY_CODE.get(code, ""), "date": day or default_date, "close": close, "change": change, "changePct": pct})
+        result.append({
+            "code": code,
+            "name": name,
+            "market": market,
+            "industry": INDUSTRY_BY_CODE.get(code, ""),
+            "date": day or default_date,
+            "close": close,
+            "change": change,
+            "changePct": pct,
+        })
     if not result:
         errors.append({"source": f"{market} 收盤行情", "message": "資料中沒有可辨識的股票收盤價。"})
     return result
+
+
+def amount_entry(row):
+    buy = clean_number(find_value(row, "買進金額", "買進金額(元)", "PurchaseAmount", "買進"))
+    sell = clean_number(find_value(row, "賣出金額", "賣出金額(元)", "SaleAmount", "賣出"))
+    net = clean_number(find_value(row, "買賣差額", "買賣超金額", "買賣差額(元)", "Net"))
+    if buy is None and sell is None and net is None:
+        return None
+    return {"buy": int(buy or 0), "sell": int(sell or 0), "net": int(net or 0)}
+
+
+def add_entries(*entries):
+    valid = [entry for entry in entries if entry]
+    if not valid:
+        return None
+    return {key: sum(entry[key] for entry in valid) for key in ("buy", "sell", "net")}
+
+
+def classify_twse_investor(label):
+    text = re.sub(r"\s+", "", str(label or ""))
+    if "投信" in text:
+        return "trust"
+    if "外資自營商" in text:
+        return "foreignDealer"
+    if "外資及陸資" in text or "外陸資" in text:
+        return "foreign"
+    if "自營商" in text and "避險" in text:
+        return "dealerHedge"
+    if "自營商" in text and ("自行買賣" in text or "自營" in text):
+        return "dealerSelf"
+    if text == "合計":
+        return "total"
+    return None
+
+
+def fetch_twse_amounts(day, errors=None):
+    params = urlencode({"dayDate": day.replace("-", ""), "type": "day", "response": "json"})
+    try:
+        payload = fetch_json(f"{TWSE_WEB}/fund/BFI82U?{params}")
+    except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+        if errors is not None:
+            errors.append({"source": "TWSE 三大法人買賣金額", "message": str(exc)[:220]})
+        return None
+    if payload.get("stat") not in {"OK", "ok", "SUCCESS"}:
+        return None
+    entries = {}
+    for _, row in twse_tables(payload):
+        category = classify_twse_investor(find_value(row, "項目", "Investor", "名稱"))
+        entry = amount_entry(row)
+        if category and entry:
+            entries[category] = entry
+    foreign = add_entries(entries.get("foreign"), entries.get("foreignDealer"))
+    dealer = add_entries(entries.get("dealerSelf"), entries.get("dealerHedge"))
+    if not (foreign or entries.get("trust") or dealer):
+        return None
+    return {
+        "date": normalize_date(payload.get("date")) or day,
+        "unit": "元",
+        "scope": "上市市場",
+        "foreign": foreign,
+        "trust": entries.get("trust"),
+        "dealer": dealer,
+        "total": entries.get("total") or add_entries(foreign, entries.get("trust"), dealer),
+        "source": "TWSE BFI82U",
+    }
+
+
+def fetch_twse_institution_stocks(day, errors):
+    params = urlencode({"date": day.replace("-", ""), "selectType": "ALLBUT0999", "response": "json"})
+    try:
+        payload = fetch_json(f"{TWSE_WEB}/fund/T86?{params}")
+    except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+        errors.append({"source": "TWSE 三大法人買賣超日報", "message": str(exc)[:220]})
+        return []
+    if payload.get("stat") not in {"OK", "ok", "SUCCESS"}:
+        errors.append({"source": "TWSE 三大法人買賣超日報", "message": str(payload.get("stat") or "官方日報尚未公布")[:220]})
+        return []
+    result = []
+    for _, row in twse_tables(payload):
+        code = str(find_value(row, "證券代號", "Code") or "").strip()
+        name = str(find_value(row, "證券名稱", "Name") or "").strip()
+        if not re.fullmatch(r"\d{4,6}", code) or not name:
+            continue
+        foreign_net = clean_number(find_value(row, "外陸資買賣超股數(不含外資自營商)")) or 0
+        foreign_dealer_net = clean_number(find_value(row, "外資自營商買賣超股數")) or 0
+        trust_net = clean_number(find_value(row, "投信買賣超股數")) or 0
+        dealer_net = clean_number(find_value(row, "自營商買賣超股數"))
+        total_net = clean_number(find_value(row, "三大法人買賣超股數"))
+        if dealer_net is None:
+            dealer_net = (clean_number(find_value(row, "自營商買賣超股數(自行買賣)")) or 0) + (clean_number(find_value(row, "自營商買賣超股數(避險)")) or 0)
+        foreign_net += foreign_dealer_net
+        if total_net is None:
+            total_net = foreign_net + trust_net + dealer_net
+        result.append({
+            "code": code, "name": name, "market": "上市", "date": normalize_date(payload.get("date")) or day,
+            "foreignNet": int(foreign_net), "trustNet": int(trust_net), "dealerNet": int(dealer_net), "totalNet": int(total_net),
+        })
+    return result
+
+
+def normalized_key(value):
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]", "", str(value).casefold())
+
+
+def tpex_amount_categories(rows, expected_day):
+    result = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        row_day = normalize_date(find_value(row, "Date", "資料日期", "日期"))
+        if row_day and row_day != expected_day:
+            continue
+        investor = normalized_key(find_value(row, "Investor", "投資人", "法人"))
+        if not investor:
+            continue
+        if "total" in investor or "合計" in investor:
+            category = "total"
+        elif "trust" in investor or "投信" in investor:
+            category = "trust"
+        elif "dealer" in investor or "自營商" in investor:
+            category = "dealer"
+        elif "foreign" in investor or "外資" in investor:
+            category = "foreign"
+        else:
+            continue
+        entry = amount_entry(row)
+        if entry:
+            result[category] = entry
+    return result
+
+
+def tpex_stock_net(row, category):
+    candidates = []
+    for key, value in row.items():
+        normalized = normalized_key(key)
+        if "difference" not in normalized and "買賣超" not in normalized and "買賣差額" not in normalized:
+            continue
+        if category == "trust" and ("trust" in normalized or "投信" in normalized):
+            candidates.append(value)
+        elif category == "dealer" and ("dealers" in normalized or "dealers" in normalized or "自營商" in normalized):
+            candidates.append(value)
+        elif category == "foreign" and (("foreigninvestors" in normalized) or ("外資" in normalized and "自營商" not in normalized)):
+            candidates.append(value)
+    for value in candidates:
+        parsed = clean_number(value)
+        if parsed is not None:
+            return int(parsed)
+    return 0
+
+
+def fetch_tpex_institutions(expected_day, errors):
+    try:
+        summary = fetch_json(f"{TPEX_OPEN}/tpex_3insti_summary")
+        daily = fetch_json(f"{TPEX_OPEN}/tpex_3insti_daily_trading")
+    except (HTTPError, URLError, TimeoutError, ValueError, TypeError) as exc:
+        errors.append({"source": "TPEx 三大法人資料", "message": str(exc)[:220]})
+        return None, []
+    daily_rows = [row for row in daily if isinstance(row, dict)] if isinstance(daily, list) else []
+    dated_rows = [row for row in daily_rows if normalize_date(find_value(row, "Date", "資料日期", "日期")) == expected_day]
+    if daily_rows and not dated_rows:
+        errors.append({"source": "TPEx 三大法人買賣超", "message": f"櫃買法人資料日期與上市市場日期 {expected_day} 不一致，已隱藏不同日資料。"})
+    summary_categories = tpex_amount_categories(summary, expected_day)
+    stocks = []
+    for row in dated_rows:
+        code = str(find_value(row, "SecuritiesCompanyCode", "Code", "證券代號") or "").strip()
+        name = str(find_value(row, "CompanyName", "Name", "證券名稱") or "").strip()
+        if not re.fullmatch(r"\d{4,6}", code) or not name:
+            continue
+        foreign_net = tpex_stock_net(row, "foreign")
+        trust_net = tpex_stock_net(row, "trust")
+        dealer_net = tpex_stock_net(row, "dealer")
+        stocks.append({
+            "code": code, "name": name, "market": "上櫃", "date": expected_day,
+            "foreignNet": foreign_net, "trustNet": trust_net, "dealerNet": dealer_net,
+            "totalNet": int(clean_number(find_value(row, "TotalDifference", "三大法人買賣超股數")) if clean_number(find_value(row, "TotalDifference", "三大法人買賣超股數")) is not None else foreign_net + trust_net + dealer_net),
+        })
+    if daily_rows and not stocks:
+        errors.append({"source": "TPEx 三大法人買賣超", "message": "櫃買法人資料欄位無法辨識，僅顯示上市市場資料。"})
+    if summary_categories:
+        amounts = {
+            "date": expected_day, "unit": "元", "scope": "上櫃市場",
+            "foreign": summary_categories.get("foreign"), "trust": summary_categories.get("trust"),
+            "dealer": summary_categories.get("dealer"), "total": summary_categories.get("total") or add_entries(*summary_categories.values()),
+            "source": "TPEx tpex_3insti_summary",
+        }
+    else:
+        amounts = None
+        errors.append({"source": "TPEx 三大法人買賣金額", "message": "櫃買法人金額資料無法辨識。"})
+    return amounts, stocks
+
+
+def fetch_twse_institution_history(latest_day, latest_amounts):
+    history = [latest_amounts] if latest_amounts else []
+    seen = {latest_day}
+    cursor = date.fromisoformat(latest_day)
+    for _ in range(45):
+        if len(history) >= 20:
+            break
+        cursor -= timedelta(days=1)
+        if cursor.weekday() >= 5:
+            continue
+        day = cursor.isoformat()
+        if day in seen:
+            continue
+        seen.add(day)
+        amounts = fetch_twse_amounts(day)
+        if amounts:
+            history.append(amounts)
+    history.sort(key=lambda item: item["date"])
+    return history
 
 
 def main():
@@ -233,6 +474,22 @@ def main():
         if not tpex_quotes:
             errors.append({"source": "TPEx 上櫃收盤行情", "message": f"上櫃個股日期與加權指數日期不同步，已隱藏不同日報價（市場日期 {latest_market_date}）。"})
 
+    if latest_market_date:
+        twse_institution_amounts = fetch_twse_amounts(latest_market_date, errors)
+        twse_institution_stocks = fetch_twse_institution_stocks(latest_market_date, errors)
+        tpex_institution_amounts, tpex_institution_stocks = fetch_tpex_institutions(latest_market_date, errors)
+        institution_history = fetch_twse_institution_history(latest_market_date, twse_institution_amounts)
+    else:
+        twse_institution_amounts = None
+        twse_institution_stocks = []
+        tpex_institution_amounts = None
+        tpex_institution_stocks = []
+        institution_history = []
+        errors.append({"source": "三大法人", "message": "未取得加權指數日期，無法安全同步法人資料。"})
+
+    institution_stocks = twse_institution_stocks + tpex_institution_stocks
+    institution_stocks.sort(key=lambda row: (row["market"], row["code"]))
+
     quotes = sorted(twse_quotes + tpex_quotes, key=lambda row: (row["market"], row["code"]))
     twse_days = sorted({row["date"] for row in twse_quotes if row["date"]})
     tpex_days = sorted({row["date"] for row in tpex_quotes if row["date"]})
@@ -245,17 +502,36 @@ def main():
         },
         "quotes": quotes,
         "sectors": sectors,
+        "institutions": {
+            "date": latest_market_date,
+            "stockUnit": "股",
+            "amountUnit": "元",
+            "markets": {"twse": twse_institution_amounts, "tpex": tpex_institution_amounts},
+            "stocks": institution_stocks,
+            "history": institution_history,
+            "sources": [
+                "https://www.twse.com.tw/zh/trading/foreign/t86.html",
+                "https://www.twse.com.tw/zh/trading/foreign/bfi82u.html",
+                "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
+                "https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary",
+            ],
+        },
         "errors": errors,
         "sources": [
+            "https://www.twse.com.tw/zh/indices/taiex/MI_5MINS_HIST.html",
             "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=YYYYMMDD&response=json&type=ALLBUT0999",
             "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?date=YYYYMMDD&response=json",
             "https://www.tpex.org.tw/openapi/v1/tpex_index",
             "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes",
+            "https://www.twse.com.tw/zh/trading/foreign/t86.html",
+            "https://www.twse.com.tw/zh/trading/foreign/bfi82u.html",
+            "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
+            "https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary",
         ],
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {len(quotes)} official closing quotes; TAIEX date={taiEX and taiEX['date']}; listed date={twse_days[-1] if twse_days else None}; OTC index date={otc_index and otc_index['date']}; OTC quote date={tpex_days[-1] if tpex_days else None}; errors={len(errors)}")
+    print(f"Wrote {len(quotes)} official closing quotes; TAIEX date={taiEX and taiEX['date']}; listed date={twse_days[-1] if twse_days else None}; OTC index date={otc_index and otc_index['date']}; OTC quote date={tpex_days[-1] if tpex_days else None}; institutional date={latest_market_date}; institutional stock rows={len(institution_stocks)}; errors={len(errors)}")
     for code in ("2330", "3661", "3443", "3035"):
         target = next((row for row in quotes if row["code"] == code), None)
         if target:
