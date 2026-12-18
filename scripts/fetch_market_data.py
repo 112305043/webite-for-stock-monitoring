@@ -25,7 +25,70 @@ INDUSTRY_BY_CODE = {
     "2382": "AI 伺服器", "6669": "AI 伺服器", "2376": "AI 伺服器",
     "3017": "電子零組件", "2317": "電子零組件", "2308": "電子零組件",
     "3037": "PCB", "3711": "半導體", "2454": "半導體", "2881": "金融", "2603": "航運",
+}INDUSTRY_NAME_BY_CODE = {
+    "01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織纖維", "05": "電機機械",
+    "06": "電器電纜", "08": "玻璃陶瓷", "09": "造紙", "10": "鋼鐵", "11": "橡膠",
+    "12": "汽車", "14": "建材營造", "15": "航運", "16": "觀光餐旅", "17": "金融保險",
+    "18": "貿易百貨", "19": "綜合", "20": "其他", "21": "化學", "22": "生技醫療",
+    "23": "油電燃氣", "24": "半導體", "25": "電腦及週邊設備", "26": "光電",
+    "27": "通信網路", "28": "電子零組件", "29": "電子通路", "30": "資訊服務",
+    "31": "其他電子", "32": "文化創意", "33": "農業科技", "35": "綠能環保",
+    "36": "數位雲端", "37": "運動休閒", "38": "居家生活", "80": "管理股票",
 }
+
+
+def industry_name(value):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    match = re.match(r"^0*(\d{1,2})", text)
+    if match and match.group(1).zfill(2) in INDUSTRY_NAME_BY_CODE:
+        return INDUSTRY_NAME_BY_CODE[match.group(1).zfill(2)]
+    normalized = re.sub(r"[\s　]", "", text).rstrip("業")
+    aliases = {
+        "金融": "金融保險", "金融業": "金融保險", "半導體業": "半導體",
+        "電腦及週邊設備業": "電腦及週邊設備", "電子零組件業": "電子零組件",
+        "航運業": "航運", "觀光事業": "觀光餐旅", "觀光餐旅業": "觀光餐旅",
+        "電信網路": "通信網路", "通信網路業": "通信網路", "油電燃氣業": "油電燃氣",
+        "生技醫療業": "生技醫療", "化學工業": "化學", "其他電子業": "其他電子",
+        "電子通路業": "電子通路", "資訊服務業": "資訊服務", "光電業": "光電",
+    }
+    if normalized in aliases:
+        return aliases[normalized]
+    for name in INDUSTRY_NAME_BY_CODE.values():
+        if normalized == name or normalized == name.rstrip("業"):
+            return name
+    return normalized if re.search(r"[\u4e00-\u9fff]", normalized) else None
+
+
+def fetch_industry_map(errors):
+    industry_by_code = {}
+    feeds = (
+        ("TWSE", f"{TWSE_OPEN}/opendata/t187ap03_L"),
+        ("TPEx", f"{TPEX_OPEN}/mopsfin_t187ap03_O"),
+    )
+    for market_name, url in feeds:
+        try:
+            rows = fetch_json(url)
+            if not isinstance(rows, list):
+                raise ValueError("官方公司產業資料格式不是 JSON 陣列")
+            added = 0
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                code = str(find_value(row, "公司代號", "SecuritiesCompanyCode", "證券代號", "Code") or "").strip()
+                industry = industry_name(find_value(row, "產業別", "產業類別", "Industry", "IndustryCat", "ProductComplex"))
+                if re.fullmatch(r"\d{4,6}", code) and industry:
+                    industry_by_code[code] = industry
+                    added += 1
+            if not added:
+                raise ValueError("官方公司產業資料沒有可辨識的代號與產業別")
+        except (HTTPError, URLError, TimeoutError, ValueError, TypeError) as exc:
+            errors.append({"source": f"{market_name} 公司產業分類", "message": str(exc)[:220]})
+    return industry_by_code
+
+
+
 
 
 def fetch_json(url: str):
@@ -95,7 +158,7 @@ def twse_tables(payload):
                 yield table, dict(zip(fields, row))
 
 
-def fetch_twse_market(errors):
+def fetch_twse_market(errors, industry_by_code=None):
     today = datetime.now(TZ_TAIPEI).date()
     for offset in range(0, 11):
         requested = today - timedelta(days=offset)
@@ -149,7 +212,7 @@ def fetch_twse_market(errors):
                     "source": "TWSE MI_INDEX",
                 }
         if index:
-            quotes = parse_quotes(stock_rows, "上市", errors, default_date=market_date) if stock_rows else []
+            quotes = parse_quotes(stock_rows, "上市", errors, default_date=market_date, industry_by_code=industry_by_code) if stock_rows else []
             # Some releases omit individual closing quotes from MI_INDEX. In that
             # case, request that exact date; never use the slower latest-day feed.
             if not quotes:
@@ -157,7 +220,7 @@ def fetch_twse_market(errors):
                     quote_params = urlencode({"date": requested.strftime("%Y%m%d"), "response": "json"})
                     quote_payload = fetch_json(f"{TWSE_WEB}/afterTrading/STOCK_DAY_ALL?{quote_params}")
                     quote_rows = [row for _, row in twse_tables(quote_payload)]
-                    quotes = parse_quotes(quote_rows, "上市", errors, default_date=market_date)
+                    quotes = parse_quotes(quote_rows, "上市", errors, default_date=market_date, industry_by_code=industry_by_code)
                 except (HTTPError, URLError, TimeoutError, ValueError) as exc:
                     errors.append({"source": "TWSE 上市收盤行情", "message": str(exc)[:220]})
             return index, sectors, quotes
@@ -197,7 +260,7 @@ def fetch_tpex_index(errors):
         return None
 
 
-def parse_quotes(rows, market, errors, default_date=None):
+def parse_quotes(rows, market, errors, default_date=None, industry_by_code=None):
     if not isinstance(rows, list):
         errors.append({"source": f"{market} 收盤行情", "message": "回傳格式不是 JSON 陣列。"})
         return []
@@ -233,7 +296,7 @@ def parse_quotes(rows, market, errors, default_date=None):
             "code": code,
             "name": name,
             "market": market,
-            "industry": INDUSTRY_BY_CODE.get(code, ""),
+            "industry": INDUSTRY_BY_CODE.get(code, (industry_by_code or {}).get(code, "")), "marketIndustry": (industry_by_code or {}).get(code, ""),
             "date": day or default_date,
             "close": close,
             "change": change,
@@ -459,12 +522,12 @@ def fetch_twse_institution_history(latest_day, latest_amounts):
 
 
 def main():
-    errors = []
-    taiEX, sectors, twse_quotes = fetch_twse_market(errors)
+    errors = []; industry_by_code = fetch_industry_map(errors)
+    taiEX, sectors, twse_quotes = fetch_twse_market(errors, industry_by_code)
     otc_index = fetch_tpex_index(errors)
     try:
         tpex_raw = fetch_json(f"{TPEX_OPEN}/tpex_mainboard_daily_close_quotes")
-        tpex_quotes = parse_quotes(tpex_raw, "上櫃", errors)
+        tpex_quotes = parse_quotes(tpex_raw, "上櫃", errors, industry_by_code=industry_by_code)
     except (HTTPError, URLError, TimeoutError, ValueError) as exc:
         tpex_quotes = []
         errors.append({"source": "TPEx 上櫃收盤行情", "message": str(exc)[:220]})
