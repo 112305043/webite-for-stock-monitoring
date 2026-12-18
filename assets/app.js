@@ -62,7 +62,7 @@ async function loadMarketData(){
     document.getElementById("sector-chart").innerHTML="<p class='body-copy'>官方類股指數資料目前無法取得。</p>";
     document.getElementById("industry-bars").innerHTML="<p class='body-copy'>官方類股指數資料目前無法取得。</p>";
     document.getElementById("search-results").innerHTML="<p class='body-copy'>官方行情目前無法取得，請稍後重新整理。</p>";
-    document.getElementById("industry-table").innerHTML="<tr><td colspan='6'>官方行情目前無法取得。</td></tr>";
+    document.getElementById("industry-table").innerHTML="<tr><td colspan='7'>官方行情目前無法取得。</td></tr>";
     console.error("Unable to load official market snapshot",error);
   }
 }
@@ -153,7 +153,7 @@ function opinionBadgeClass(mood){return mood==="樂觀"?"opinion-positive":mood=
 function opinionTableMarkup(stock){const opinion=getStockOpinion(stock);return "<div class=\"opinion-table-cell\"><span class=\"opinion-badge "+opinionBadgeClass(opinion.mood)+"\">"+opinion.mood+"</span><details><summary>查看理由</summary><ul>"+opinion.reasons.map(reason=>"<li>"+esc(reason)+"</li>").join("")+"</ul></details></div>";}
 function opinionCardMarkup(stock){const opinion=getStockOpinion(stock);return "<div class=\"stock-opinion\"><div class=\"opinion-heading\"><span class=\"opinion-badge "+opinionBadgeClass(opinion.mood)+"\">"+opinion.mood+"</span><strong>當日市場觀察</strong></div><ul>"+opinion.reasons.map(reason=>"<li>"+esc(reason)+"</li>").join("")+"</ul><small>依官方盤後資料套用固定門檻整理，不構成投資建議。</small></div>";}
 function stockRows(items){return items.map(s=>"<tr><td>"+esc(s.code)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.market||"--")+"</td><td>"+esc(s.industry||"未分類")+"</td><td>"+number(s.close)+"</td><td class=\""+(Number(s.changePct)>0?"num-positive":Number(s.changePct)<0?"num-negative":"")+"\">"+signed(s.changePct,2,"％")+"</td><td>"+opinionTableMarkup(s)+"</td></tr>").join("");}
-const select=document.getElementById("industry-filter");
+function renderStocks(quotes){const select=document.getElementById("industry-filter");
   const industries=[...new Set(quotes.map(s=>s.industry).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
   select.innerHTML="<option value='全部'>全部產業</option>"+industries.map(i=>`<option value="${esc(i)}">${esc(i)}</option>`).join("");
   select.value=selectedIndustry;
