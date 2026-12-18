@@ -67,7 +67,7 @@ async function loadMarketData(){
   }
 }
 
-function renderMarket(){
+function renderIndustryBreadth(quotes,marketDate){const target=document.getElementById("industry-breadth");if(!target)return;const note=document.getElementById("breadth-note"),total=document.getElementById("breadth-total");const valid=quotes.filter(row=>(!marketDate||!row.date||row.date===marketDate)&&numeric(row.changePct)!==null);if(note)note.textContent=(marketDate?"資料日期 "+dateText(marketDate)+" · ":"")+"同日上市＋上櫃；未分類另列";if(total)total.textContent=valid.length.toLocaleString("zh-TW")+" 檔";if(!valid.length){target.innerHTML="<div class='data-message'>目前沒有可用的同日個股漲跌資料。</div>";return;}const byIndustry=new Map();for(const row of valid){const name=row.marketIndustry||row.industry||"未分類";if(!byIndustry.has(name))byIndustry.set(name,{name,up:0,down:0,flat:0,total:0});const group=byIndustry.get(name),change=numeric(row.changePct);group.total++;if(change>0)group.up++;else if(change<0)group.down++;else group.flat++;}const groups=[...byIndustry.values()].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,"zh-Hant"));const sums=groups.reduce((result,group)=>({up:result.up+group.up,down:result.down+group.down,flat:result.flat+group.flat,total:result.total+group.total}),{up:0,down:0,flat:0,total:0});target.innerHTML="<div class='breadth-table-wrap'><table class='breadth-table'><thead><tr><th>產業</th><th>上漲</th><th>下跌</th><th>平盤</th><th>合計</th></tr></thead><tbody>"+groups.map(group=>"<tr><th scope='row'>"+esc(group.name)+"</th><td class='num-positive'>"+group.up.toLocaleString("zh-TW")+"</td><td class='num-negative'>"+group.down.toLocaleString("zh-TW")+"</td><td>"+group.flat.toLocaleString("zh-TW")+"</td><td>"+group.total.toLocaleString("zh-TW")+"</td></tr>").join("")+"</tbody><tfoot><tr><th scope='row'>總計</th><td class='num-positive'>"+sums.up.toLocaleString("zh-TW")+"</td><td class='num-negative'>"+sums.down.toLocaleString("zh-TW")+"</td><td>"+sums.flat.toLocaleString("zh-TW")+"</td><td>"+sums.total.toLocaleString("zh-TW")+"</td></tr></tfoot></table></div><p class='source-note'>只計算同一資料日且具備官方漲跌幅的個股；未分類標的獨立列示。</p>";}function renderMarket(){
   const idx=marketData?.indices||{},taiex=idx.taiex||{},tpex=idx.tpex||{};
   const taiexDate=taiex.date||"",tpexDate=tpex.date||"";
   const quoteDate=marketData?.markets?.twse?.date||marketData?.markets?.tpex?.date||"";
@@ -91,7 +91,7 @@ function renderMarket(){
   document.getElementById("data-updated").textContent=marketData?.updatedAt?new Date(marketData.updatedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false}):"--";
   document.getElementById("market-data-badge").innerHTML=overallDate?`<i></i>官方盤後資料 · ${dateText(overallDate)}`:"<i></i>官方指數資料尚未提供";
   renderStocks(quotes);
-  renderSectors(Array.isArray(marketData?.sectors)?marketData.sectors:[]);
+  renderSectors(Array.isArray(marketData?.sectors)?marketData.sectors:[]);renderIndustryBreadth(quotes,overallDate);
   renderInstitutions();
 }
 
