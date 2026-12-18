@@ -71,13 +71,13 @@
       resultTarget.innerHTML = "<p class='body-copy'>請輸入股票代號或公司名稱。</p>";
       return;
     }
-    const rows = searchStocks(query);
-    if (!rows.length) {
+    const matches = searchStocks(query); const rows = matches.filter(stock => stock.market === "上市");
+    if (!matches.length) {
       const waiting = marketQuotes().length ? `官方收盤資料找不到「${htmlEscape(query)}」，請確認代號或等盤後資料更新。` : "官方行情載入中，請稍後再查詢。";
       resultTarget.innerHTML = `<p class='body-copy'>${waiting}</p>`;
       return;
     }
-    resultTarget.innerHTML = rows.map(stock => `
+    if (!rows.length) { resultTarget.innerHTML = "<p class='body-copy'>找到上櫃股票，請至 <a href=\"https://www.tpex.org.tw/zh-tw/mainboard/trading/info/stock-pricing.html\" target=\"_blank\" rel=\"noreferrer\">TPEx 官方歷史行情頁</a> 查詢。</p>"; return; } resultTarget.innerHTML = rows.map(stock => `
       <button class="history-result" type="button" data-history-code="${htmlEscape(stock.code)}">
         <span class="history-result-code">${htmlEscape(stock.code)}</span>
         <span class="history-result-name">${htmlEscape(stock.name)}</span>
@@ -122,7 +122,7 @@
     return index >= 0 ? index : fallback;
   }
 
-  async function monthlyCandles(stock, year, month) {
+  async function monthlyCandles(stock, year, month) { if (stock.market !== "上市") return [];
     const cacheKey = `${stock.market}:${stock.code}:${year}-${String(month).padStart(2, "0")}`;
     if (monthCache.has(cacheKey)) return monthCache.get(cacheKey);
     const promise = (async () => {
@@ -176,7 +176,7 @@
     if (!stock) return;
     const requestId = ++requestSequence;
     const range = monthsForRange(visibleDays);
-    const latestDate = marketData?.markets?.[stock.market === "上市" ? "twse" : "tpex"]?.date;
+    const latestDate = marketData?.markets?.twse?.date;
     statusTarget.textContent = `${stock.code} ${stock.name} · 讀取 ${stock.market} 官方歷史資料…`;
     chartTarget.innerHTML = "<div class='data-message'>正在載入官方日 K 線資料。</div>";
     try {
@@ -185,7 +185,7 @@
       const startKey = `${range.start.getFullYear()}-${String(range.start.getMonth() + 1).padStart(2, "0")}-${String(range.start.getDate()).padStart(2, "0")}`;
       const rows = [...new Map(monthly.flat().filter(row => row.date >= startKey && (!latestDate || row.date <= latestDate)).map(row => [row.date, row])).values()]
         .sort((a, b) => a.date.localeCompare(b.date));
-      if (!rows.length) {
+      if (!matches.length) {
         statusTarget.textContent = `${stock.code} ${stock.name} · 沒有可呈現的官方資料`;
         chartTarget.innerHTML = "<div class='data-message'>所選期間沒有已公布的官方 K 線資料。</div>";
         return;
