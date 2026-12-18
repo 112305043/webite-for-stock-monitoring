@@ -9,6 +9,9 @@ let marketData=null;
 let selectedIndustry="全部";
 let trendDays=5;
 let rankOrder="buy";
+const LIVE_FEED_URL=String(window.TW_STOCK_LIVE?.endpoint||"").trim();
+const LIVE_POLL_MS=Math.max(10000,Number(window.TW_STOCK_LIVE?.pollMs)||15000);
+let dailyMarketData=null;
 
 function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function numeric(value){if(value===null||value===undefined||value==="")return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;}
@@ -46,12 +49,46 @@ function showPage(name){
 }
 const startPage=location.hash.slice(1);if(pageNames.includes(startPage))showPage(startPage);
 
+function isTaipeiMarketOpen(){
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Taipei",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+  const value=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  const minutes=Number(value.hour)*60+Number(value.minute);
+  return ["Mon","Tue","Wed","Thu","Fri"].includes(value.weekday)&&minutes>=540&&minutes<810;
+}
+function updateTime(value){const date=new Date(value);return Number.isNaN(date.getTime())?"--":date.toLocaleString("zh-TW",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});}
+function setMarketStatus(message){const status=document.getElementById("data-status");if(status)status.innerHTML="<i></i>"+esc(message);}
+async function refreshLiveMarket(){
+  if(!LIVE_FEED_URL||!isTaipeiMarketOpen())return;
+  try{
+    const response=await fetch(LIVE_FEED_URL,{cache:"no-store"});if(!response.ok)throw new Error("行情服務回應 "+response.status);
+    const incoming=await response.json();
+    if(!incoming?.updatedAt||!incoming?.indices?.taiex||!incoming?.indices?.tpex||!Array.isArray(incoming.sectors)||!Array.isArray(incoming.quotes))throw new Error("盤中行情欄位不完整");
+    const time=Date.parse(incoming.updatedAt);if(!Number.isFinite(time)||Date.now()-time>120000)throw new Error("行情資料超過兩分鐘未更新");
+    const key=row=>String(row.market||"")+"::"+String(row.code||"");
+    const received=new Set(incoming.quotes.map(key)),expected=new Set((dailyMarketData?.quotes||[]).map(key));
+    const missing=[...expected].filter(item=>!received.has(item)).length;if(missing)throw new Error("行情服務未涵蓋全部標的");
+    marketData={...dailyMarketData,...incoming,institutions:dailyMarketData?.institutions||{},live:{source:incoming.source||"行情服務",updatedAt:incoming.updatedAt,delaySeconds:Number(incoming.delaySeconds)||0}};
+    renderMarket();
+    const age=Math.max(Number(marketData.live.delaySeconds)||0,Math.max(0,Math.floor((Date.now()-time)/1000)));
+    setMarketStatus((age<=15?"盤中行情":"延遲約 "+age+" 秒")+" · "+marketData.live.source+" · "+updateTime(time));
+  }catch(error){marketData=dailyMarketData;if(marketData)renderMarket();setMarketStatus("盤中行情連線中斷 · 顯示官方盤後資料");console.error("Live market update unavailable",error);}
+}
+async function refreshOfficialSnapshot(){if(isTaipeiMarketOpen())return;await loadMarketData();setMarketStatus(LIVE_FEED_URL?"官方盤後資料 · 盤中更新時間 09:00–13:30":"官方盤後快照 · 盤中行情待設定");}
+async function startMarketUpdates(){
+  await loadMarketData();
+  if(!LIVE_FEED_URL){setMarketStatus(isTaipeiMarketOpen()?"盤中行情尚未設定 · 顯示官方盤後資料":"官方盤後快照 · 盤中行情待設定");window.setInterval(refreshOfficialSnapshot,120000);return;}
+  setMarketStatus(isTaipeiMarketOpen()?"正在連線盤中行情":"官方盤後資料 · 盤中更新時間 09:00–13:30");
+  await refreshLiveMarket();
+  window.setInterval(()=>{if(isTaipeiMarketOpen())refreshLiveMarket();},LIVE_POLL_MS);
+  window.setInterval(()=>{if(!isTaipeiMarketOpen())refreshOfficialSnapshot();},120000);
+}
 async function loadMarketData(){
   const status=document.getElementById("data-status");
   try{
     const response=await fetch(`data/market.json?v=${Date.now()}`,{cache:"no-store"});
     if(!response.ok)throw new Error(`market.json ${response.status}`);
-    marketData=await response.json();
+    dailyMarketData=await response.json();
+    marketData=dailyMarketData;
     renderMarket();
     const hasAnyOfficialData=Boolean(marketData?.indices?.taiex||marketData?.indices?.tpex||marketData?.quotes?.length);
     status.innerHTML=hasAnyOfficialData?"<i></i>官方盤後資料":"<i></i>官方資料尚未提供";
@@ -75,21 +112,22 @@ function renderIndustryBreadth(quotes,marketDate){const target=document.getEleme
   const quotes=Array.isArray(marketData?.quotes)?marketData.quotes:[];
   document.getElementById("ticker-taiex").textContent=number(taiex.close);
   document.getElementById("ticker-tpex").textContent=number(tpex.close);
-  document.getElementById("ticker-date").textContent=dateText(overallDate);
+  document.getElementById("ticker-date-label").textContent=marketData?.live?"行情更新":"資料日期";
+  document.getElementById("ticker-date").textContent=marketData?.live?updateTime(marketData.live.updatedAt):dateText(overallDate);
   setChange("ticker-taiex-change",taiex.change,taiex.changePct);
   setChange("ticker-tpex-change",tpex.change,tpex.changePct);
   document.getElementById("taiex-close").textContent=number(taiex.close);
   document.getElementById("tpex-close").textContent=number(tpex.close);
   setChange("taiex-change",taiex.change,taiex.changePct);
   setChange("tpex-change",tpex.change,tpex.changePct);
-  document.getElementById("index-date").textContent=dateText(overallDate);
-  document.getElementById("industry-data-date").textContent=dateText(overallDate);
+  document.getElementById("index-date").textContent=marketData?.live?updateTime(marketData.live.updatedAt):dateText(overallDate);
+  document.getElementById("industry-data-date").textContent=marketData?.live?updateTime(marketData.live.updatedAt):dateText(overallDate);
   document.getElementById("twse-date").textContent=`資料日期 ${dateText(marketData?.markets?.twse?.date)}`;
   document.getElementById("tpex-date").textContent=`資料日期 ${dateText(marketData?.markets?.tpex?.date)}`;
   document.getElementById("twse-count").textContent=number(marketData?.markets?.twse?.count,0);
   document.getElementById("tpex-count").textContent=number(marketData?.markets?.tpex?.count,0);
-  document.getElementById("data-updated").textContent=marketData?.updatedAt?new Date(marketData.updatedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false}):"--";
-  document.getElementById("market-data-badge").innerHTML=overallDate?`<i></i>官方盤後資料 · ${dateText(overallDate)}`:"<i></i>官方指數資料尚未提供";
+  document.getElementById("data-updated").textContent=marketData?.live?updateTime(marketData.live.updatedAt):(marketData?.updatedAt?new Date(marketData.updatedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false}):"--");
+  document.getElementById("market-data-badge").innerHTML=marketData?.live?"<i></i>盤中行情 · "+esc(marketData.live.source)+" · "+updateTime(marketData.live.updatedAt):overallDate?`<i></i>官方盤後資料 · ${dateText(overallDate)}`:"<i></i>官方指數資料尚未提供";
   renderStocks(quotes);
   renderSectors(Array.isArray(marketData?.sectors)?marketData.sectors:[]);renderIndustryBreadth(quotes,overallDate);
   renderInstitutions();
@@ -148,23 +186,23 @@ function stockRows(items){
 }
 
   const sectorForIndustry={"ASIC 設計":"半導體","半導體":"半導體","AI 伺服器":"電腦及週邊設備","PCB":"電子零組件","電子零組件":"電子零組件","金融":"金融保險","航運":"航運"};
-function getStockOpinion(stock){let score=0,signalCount=0;const reasons=[];const pct=numeric(stock.changePct);if(pct===null)reasons.push("個股當日漲跌幅未取得。");else if(pct>=0.5){score++;signalCount++;reasons.push("個股當日上漲 "+signed(pct,2,"％")+"，達 +0.50% 偏多門檻。");}else if(pct<=-0.5){score--;signalCount++;reasons.push("個股當日下跌 "+signed(pct,2,"％")+"，達 -0.50% 偏空門檻。");}else reasons.push("個股當日漲跌 "+signed(pct,2,"％")+"，落在 ±0.50% 中性區間。");const sectorName=sectorForIndustry[stock.industry]||stock.industry;const sector=stock.market==="上市"&&sectorName?marketData?.sectors?.find(item=>item.name===sectorName):null;const sectorPct=numeric(sector?.changePct);if(stock.market!=="上市")reasons.push("上櫃市場目前沒有可對應的同市場官方類股指數，未納入類股訊號。");else if(!sector)reasons.push("未能對應上市官方類股指數，未納入類股訊號。");else if(sectorPct>=0.3){score++;signalCount++;reasons.push("所屬類股「"+sector.name+"」當日上漲 "+signed(sectorPct,2,"％")+"，達 +0.30% 偏多門檻。");}else if(sectorPct<=-0.3){score--;signalCount++;reasons.push("所屬類股「"+sector.name+"」當日下跌 "+signed(sectorPct,2,"％")+"，達 -0.30% 偏空門檻。");}else reasons.push("所屬類股「"+sector.name+"」當日漲跌 "+signed(sectorPct,2,"％")+"，落在 ±0.30% 中性區間。");const instDate=marketData?.institutions?.date;const inst=(!stock.date||!instDate||stock.date===instDate)?marketData?.institutions?.stocks?.find(row=>row.code===stock.code&&row.market===stock.market&&(!row.date||!stock.date||row.date===stock.date)):null;const net=numeric(inst?.totalNet);if(net===null)reasons.push("同日三大法人個股資料未提供，未納入法人訊號。");else if(net>0){score++;signalCount++;reasons.push("三大法人當日合計買超 "+number(net,0)+" 股，列偏多訊號。");}else if(net<0){score--;signalCount++;reasons.push("三大法人當日合計賣超 "+number(Math.abs(net),0)+" 股，列偏空訊號。");}else reasons.push("三大法人當日合計買賣超為 0 股，列中性訊號。");const mood=score>=2?"樂觀":score<=-2?"悲觀":"中立";if(mood==="中立")reasons.push(signalCount<2?"同向訊號不足兩項，暫列中立。":"偏多與偏空訊號未達一致，暫列中立。");else reasons.push("至少兩項當日訊號同向；這是盤後觀察，不代表未來股價走勢。");return {mood,reasons};}
+function getStockOpinion(stock){let score=0,signalCount=0;const reasons=[];const pct=numeric(stock.changePct);if(pct===null)reasons.push("個股當日漲跌幅未取得。");else if(pct>=0.5){score++;signalCount++;reasons.push("個股當日上漲 "+signed(pct,2,"％")+"，達 +0.50% 偏多門檻。");}else if(pct<=-0.5){score--;signalCount++;reasons.push("個股當日下跌 "+signed(pct,2,"％")+"，達 -0.50% 偏空門檻。");}else reasons.push("個股當日漲跌 "+signed(pct,2,"％")+"，落在 ±0.50% 中性區間。");const sectorName=sectorForIndustry[stock.industry]||stock.industry;const sector=stock.market==="上市"&&sectorName?marketData?.sectors?.find(item=>item.name===sectorName):null;const sectorPct=numeric(sector?.changePct);if(stock.market!=="上市")reasons.push("上櫃市場目前沒有可對應的同市場官方類股指數，未納入類股訊號。");else if(!sector)reasons.push("未能對應上市官方類股指數，未納入類股訊號。");else if(sectorPct>=0.3){score++;signalCount++;reasons.push("所屬類股「"+sector.name+"」當日上漲 "+signed(sectorPct,2,"％")+"，達 +0.30% 偏多門檻。");}else if(sectorPct<=-0.3){score--;signalCount++;reasons.push("所屬類股「"+sector.name+"」當日下跌 "+signed(sectorPct,2,"％")+"，達 -0.30% 偏空門檻。");}else reasons.push("所屬類股「"+sector.name+"」當日漲跌 "+signed(sectorPct,2,"％")+"，落在 ±0.30% 中性區間。");const instDate=marketData?.institutions?.date;const inst=!marketData?.live&&(!stock.date||!instDate||stock.date===instDate)?marketData?.institutions?.stocks?.find(row=>row.code===stock.code&&row.market===stock.market&&(!row.date||!stock.date||row.date===stock.date)):null;const net=numeric(inst?.totalNet);if(marketData?.live)reasons.push("盤中官方三大法人個股買賣超尚未公布，未納入法人訊號。");else if(net===null)reasons.push("同日三大法人個股資料未提供，未納入法人訊號。");else if(net>0){score++;signalCount++;reasons.push("三大法人當日合計買超 "+number(net,0)+" 股，列偏多訊號。");}else if(net<0){score--;signalCount++;reasons.push("三大法人當日合計賣超 "+number(Math.abs(net),0)+" 股，列偏空訊號。");}else reasons.push("三大法人當日合計買賣超為 0 股，列中性訊號。");const mood=score>=2?"樂觀":score<=-2?"悲觀":"中立";if(mood==="中立")reasons.push(signalCount<2?"同向訊號不足兩項，暫列中立。":"偏多與偏空訊號未達一致，暫列中立。");else reasons.push(marketData?.live?"盤中行情觀察；法人官方資料仍依公布時間更新，不代表未來股價走勢。":"至少兩項當日訊號同向；這是盤後觀察，不代表未來股價走勢。");return {mood,reasons};}
 function opinionBadgeClass(mood){return mood==="樂觀"?"opinion-positive":mood==="悲觀"?"opinion-negative":"opinion-neutral";}
 function opinionTableMarkup(stock){const opinion=getStockOpinion(stock);return "<div class=\"opinion-table-cell\"><span class=\"opinion-badge "+opinionBadgeClass(opinion.mood)+"\">"+opinion.mood+"</span><details><summary>查看理由</summary><ul>"+opinion.reasons.map(reason=>"<li>"+esc(reason)+"</li>").join("")+"</ul></details></div>";}
-function opinionCardMarkup(stock){const opinion=getStockOpinion(stock);return "<div class=\"stock-opinion\"><div class=\"opinion-heading\"><span class=\"opinion-badge "+opinionBadgeClass(opinion.mood)+"\">"+opinion.mood+"</span><strong>當日市場觀察</strong></div><ul>"+opinion.reasons.map(reason=>"<li>"+esc(reason)+"</li>").join("")+"</ul><small>依官方盤後資料套用固定門檻整理，不構成投資建議。</small></div>";}
+function opinionCardMarkup(stock){const opinion=getStockOpinion(stock);return "<div class=\"stock-opinion\"><div class=\"opinion-heading\"><span class=\"opinion-badge "+opinionBadgeClass(opinion.mood)+"\">"+opinion.mood+"</span><strong>當日市場觀察</strong></div><ul>"+opinion.reasons.map(reason=>"<li>"+esc(reason)+"</li>").join("")+"</ul><small>依行情狀態及已公布資料套用固定門檻整理，不構成投資建議。</small></div>";}
 function stockRows(items){return items.map(s=>"<tr><td>"+esc(s.code)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.market||"--")+"</td><td>"+esc(s.industry||"未分類")+"</td><td>"+number(s.close)+"</td><td class=\""+(Number(s.changePct)>0?"num-positive":Number(s.changePct)<0?"num-negative":"")+"\">"+signed(s.changePct,2,"％")+"</td><td>"+opinionTableMarkup(s)+"</td></tr>").join("");}
-function renderStocks(quotes){const select=document.getElementById("industry-filter");
-  const industries=[...new Set(quotes.map(s=>s.industry).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
-  select.innerHTML="<option value='全部'>全部產業</option>"+industries.map(i=>`<option value="${esc(i)}">${esc(i)}</option>`).join("");
-  select.value=selectedIndustry;
-  select.addEventListener("change",()=>{selectedIndustry=select.value;renderIndustryTable(quotes);},{once:true});
-  renderIndustryTable(quotes);
-  document.getElementById("stock-search").addEventListener("submit",event=>{
-    event.preventDefault();const query=document.getElementById("stock-query").value.trim().toLowerCase(),target=document.getElementById("search-results");
-    if(!query){target.innerHTML="<p class='body-copy'>請輸入股票代號或名稱。</p>";return;}
-    const found=quotes.filter(s=>String(s.code).toLowerCase().includes(query)||String(s.name).toLowerCase().includes(query)).slice(0,20);
-    target.innerHTML=found.length?found.map(s=>`<article class="result-card"><span class="result-code">${esc(s.code)}</span><b>${esc(s.name)}</b><small>${esc(s.market||"")} · ${esc(s.industry||"未分類")} · ${dateText(s.date)}</small><div class="result-price"><strong>${number(s.close)}</strong><small class="${Number(s.changePct)>=0?"up":"down"}">${signed(s.changePct,2,"%")}</small></div>${opinionCardMarkup(s)}</article>`).join(""):`<p class='body-copy'>官方收盤資料中找不到「${esc(query)}」。</p>`;
-  });
+function renderStocks(quotes){
+  const select=document.getElementById("industry-filter");
+  const industries=[...new Set(quotes.map(stock=>stock.industry).filter(Boolean))].sort((left,right)=>left.localeCompare(right,"zh-Hant"));
+  select.innerHTML="<option value=\"全部\">全部產業</option>"+industries.map(industry=>"<option value=\""+esc(industry)+"\">"+esc(industry)+"</option>").join("");select.value=selectedIndustry;
+  if(!select.dataset.liveBound){select.addEventListener("change",()=>{selectedIndustry=select.value;renderIndustryTable(marketData?.quotes||[]);});select.dataset.liveBound="true";}
+  const form=document.getElementById("stock-search");if(!form.dataset.liveBound){form.addEventListener("submit",event=>{event.preventDefault();renderStockSearchResults();});form.dataset.liveBound="true";}
+  renderIndustryTable(quotes);renderStockSearchResults();
+}
+function renderStockSearchResults(){
+  const query=document.getElementById("stock-query").value.trim().toLowerCase(),target=document.getElementById("search-results");if(!query){target.innerHTML="";return;}
+  const quotes=Array.isArray(marketData?.quotes)?marketData.quotes:[],found=quotes.filter(stock=>String(stock.code).toLowerCase().includes(query)||String(stock.name).toLowerCase().includes(query)).slice(0,20);
+  target.innerHTML=found.length?found.map(stock=>"<article class=\"result-card\"><span class=\"result-code\">"+esc(stock.code)+"</span><b>"+esc(stock.name)+"</b><small>"+esc(stock.market||"")+" · "+esc(stock.industry||"未分類")+" · "+(marketData?.live?"盤中行情 · "+updateTime(marketData.live.updatedAt):dateText(stock.date))+"</small><div class=\"result-price\"><strong>"+number(stock.close)+"</strong><small class=\""+(Number(stock.changePct)>=0?"up":"down")+"\">"+signed(stock.changePct,2,"%")+"</small></div>"+opinionCardMarkup(stock)+"</article>").join(""):"<p class=\"body-copy\">行情資料中找不到「"+esc(query)+"」。</p>";
 }
 function renderIndustryTable(quotes){
   const rows=selectedIndustry==="全部"?quotes:quotes.filter(s=>s.industry===selectedIndustry);
@@ -179,4 +217,4 @@ function renderSectors(sectors){
   target.innerHTML=`<div class="industry-list">${markup}</div>`;list.innerHTML=markup;
 }
 
-loadMarketData();
+startMarketUpdates();
