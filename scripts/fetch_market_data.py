@@ -77,7 +77,7 @@ def fetch_industry_map(errors):
                 if not isinstance(row, dict):
                     continue
                 code = str(find_value(row, "公司代號", "SecuritiesCompanyCode", "證券代號", "Code") or "").strip()
-                industry = industry_name(find_value(row, "產業別", "產業類別", "Industry", "IndustryCat", "ProductComplex"))
+                industry = industry_name(find_value(row, "產業別", "產業類別", "Industry", "IndustryCat", "ProductComplex", "SecuritiesIndustryCode"))
                 if re.fullmatch(r"\d{4,6}", code) and industry:
                     industry_by_code[code] = industry
                     added += 1
