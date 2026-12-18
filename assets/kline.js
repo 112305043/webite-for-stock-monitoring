@@ -72,8 +72,8 @@
       return;
     }
     const matches = searchStocks(query); const rows = matches.filter(stock => stock.market === "上市");
-    if (!matches.length) {
-      const waiting = marketQuotes().length ? `官方收盤資料找不到「${htmlEscape(query)}」，請確認代號或等盤後資料更新。` : "官方行情載入中，請稍後再查詢。";
+    if (!rows.length) {
+      if (matches.length) { resultTarget.innerHTML = "<p class='body-copy'>找到上櫃股票，請使用下方 TPEx 官方歷史行情連結查詢。</p>"; return; } const waiting = marketQuotes().length ? `官方收盤資料找不到「${htmlEscape(query)}」，請確認代號或等盤後資料更新。` : "官方行情載入中，請稍後再查詢。";
       resultTarget.innerHTML = `<p class='body-copy'>${waiting}</p>`;
       return;
     }
@@ -185,7 +185,7 @@
       const startKey = `${range.start.getFullYear()}-${String(range.start.getMonth() + 1).padStart(2, "0")}-${String(range.start.getDate()).padStart(2, "0")}`;
       const rows = [...new Map(monthly.flat().filter(row => row.date >= startKey && (!latestDate || row.date <= latestDate)).map(row => [row.date, row])).values()]
         .sort((a, b) => a.date.localeCompare(b.date));
-      if (!matches.length) {
+      if (!rows.length) {
         statusTarget.textContent = `${stock.code} ${stock.name} · 沒有可呈現的官方資料`;
         chartTarget.innerHTML = "<div class='data-message'>所選期間沒有已公布的官方 K 線資料。</div>";
         return;
