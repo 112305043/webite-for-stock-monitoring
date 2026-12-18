@@ -52,7 +52,7 @@
         </section>
 
         <section class="panel search-panel">
-          <div class="section-head"><div><h2>搜尋個股</h2><p>查詢官方最新盤後收盤價與漲跌幅</p></div><span class="section-index">01 / SEARCH</span></div>
+          <div class="section-head"><div><h2>搜尋個股</h2><p>查詢官方盤後行情，查看當日市場觀察標籤與判讀理由</p><p class="opinion-method-note">判讀依個股漲跌、可對應的上市類股指數與同日三大法人買賣超整理；至少兩項同向才列樂觀或悲觀，訊號不足時列中立。</p></div><span class="section-index">01 / SEARCH</span></div>
           <form id="stock-search" class="search-form">
             <label class="sr-only" for="stock-query">輸入股票代號或名稱</label>
             <input id="stock-query" type="search" placeholder="例如 2330、台積電、世芯-KY" autocomplete="off">
@@ -110,7 +110,7 @@
       <section class="page" id="page-industries">
         <div class="page-heading"><div><div class="eyebrow">SECTOR INTELLIGENCE</div><h1>產業分析</h1><p>產業研究資訊與代表公司行情分開呈現，行情依交易所資料更新。</p></div><span class="data-pill">行情資料日期 <span id="industry-data-date">--</span></span></div>
         <section class="panel"><div class="section-head"><div><h2>交易所產業類股指數</h2><p>僅顯示 TWSE 公布的類股漲跌幅</p></div></div><div id="industry-bars" class="industry-list"></div></section>
-        <section class="panel"><div class="section-head"><div><h2>產業代表公司</h2><p>收盤價與漲跌幅取自官方盤後行情</p></div><select id="industry-filter" aria-label="篩選產業"><option value="全部">全部產業</option></select></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>市場分類</th><th>產業</th><th>收盤價</th><th>漲跌幅</th></tr></thead><tbody id="industry-table"></tbody></table></div></section>
+        <section class="panel"><div class="section-head"><div><h2>產業代表公司</h2><p>官方盤後收盤價、漲跌幅與個股當日市場觀察</p></div><select id="industry-filter" aria-label="篩選產業"><option value="全部">全部產業</option></select></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>市場分類</th><th>產業</th><th>收盤價</th><th>漲跌幅</th><th>當日觀察</th></tr></thead><tbody id="industry-table"></tbody></table></div></section>
       </section>
 
       <section class="page" id="page-asic">
