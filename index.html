@@ -28,31 +28,31 @@
     <div class="ticker" aria-label="指數摘要">
       <span><b>加權</b> <span id="ticker-taiex">--</span> <em id="ticker-taiex-change">等待資料</em></span>
       <span><b>櫃買</b> <span id="ticker-tpex">--</span> <em id="ticker-tpex-change">等待資料</em></span>
-      <span><b>資料日期</b> <span id="ticker-date">--</span></span>
-      <span class="ticker-date">交易所盤後收盤資料</span>
+      <span><b id="ticker-date-label">資料日期</b> <span id="ticker-date">--</span></span>
+      <span class="ticker-date">盤中行情尚待授權服務連線</span>
     </div>
 
     <main>
       <section class="page active" id="page-market">
         <div class="page-heading">
-          <div><div class="eyebrow">OFFICIAL MARKET CLOSE</div><h1>今日市場摘要</h1><p>指數與個股行情來自交易所盤後資料，數值附實際資料日期。</p></div>
+          <div><div class="eyebrow">MARKET DATA STATUS</div><h1>今日市場摘要</h1><p>盤中行情連線啟用後自動更新；未啟用時顯示有日期標示的官方盤後資料。</p></div>
           <span class="data-pill" id="market-data-badge"><i></i>正在讀取官方資料</span>
         </div>
 
         <section class="panel market-brief">
-          <div><div class="eyebrow">MARKET DATA</div><h2>台股盤後行情</h2><p>本頁顯示交易所已公布的收盤資料；不提供盤中即時報價或推估行情。</p></div>
-          <div class="brief-meta"><span>指數資料日期</span><strong id="index-date">--</strong><span>行情更新時間</span><strong id="data-updated">--</strong></div>
+          <div><div class="eyebrow">MARKET DATA</div><h2>台股盤中／盤後行情</h2><p>盤中顯示有來源與更新時間的行情；未連線時回到官方盤後資料，不以舊資料冒充即時報價。</p></div>
+          <div class="brief-meta"><span>指數更新時間／資料日期</span><strong id="index-date">--</strong><span>行情更新時間</span><strong id="data-updated">--</strong></div>
         </section>
 
         <section class="metrics-grid">
-          <article class="panel metric"><span>加權指數</span><strong id="taiex-close">--</strong><em id="taiex-change">等待官方資料</em><small>臺灣證券交易所 · 盤後收盤</small></article>
-          <article class="panel metric"><span>櫃買指數</span><strong id="tpex-close">--</strong><em id="tpex-change">等待官方資料</em><small>證券櫃檯買賣中心 · 盤後收盤</small></article>
+          <article class="panel metric"><span>加權指數</span><strong id="taiex-close">--</strong><em id="taiex-change">等待官方資料</em><small>盤中須有授權行情服務</small></article>
+          <article class="panel metric"><span>櫃買指數</span><strong id="tpex-close">--</strong><em id="tpex-change">等待官方資料</em><small>盤中須有授權行情服務</small></article>
           <article class="panel metric"><span>上市行情筆數</span><strong id="twse-count">--</strong><em>交易所當日收盤資料</em><small id="twse-date">資料日期 --</small></article>
           <article class="panel metric"><span>上櫃行情筆數</span><strong id="tpex-count">--</strong><em>櫃買中心當日收盤資料</em><small id="tpex-date">資料日期 --</small></article>
         </section>
 
         <section class="panel search-panel">
-          <div class="section-head"><div><h2>搜尋個股</h2><p>查詢官方盤後行情，查看當日市場觀察標籤與判讀理由</p><p class="opinion-method-note">判讀依個股漲跌、可對應的上市類股指數與同日三大法人買賣超整理；至少兩項同向才列樂觀或悲觀，訊號不足時列中立。</p></div><span class="section-index">01 / SEARCH</span></div>
+          <div class="section-head"><div><h2>搜尋個股</h2><p>查詢官方盤後行情，查看當日市場觀察標籤與判讀理由</p><p class="opinion-method-note">盤中判讀使用目前行情；法人訊號只採已公布且日期相符的官方資料，盤中未公布時不納入。</p></div><span class="section-index">01 / SEARCH</span></div>
           <form id="stock-search" class="search-form">
             <label class="sr-only" for="stock-query">輸入股票代號或名稱</label>
             <input id="stock-query" type="search" placeholder="例如 2330、台積電、世芯-KY" autocomplete="off">
@@ -108,9 +108,9 @@
       </section>
 
       <section class="page" id="page-industries">
-        <div class="page-heading"><div><div class="eyebrow">SECTOR INTELLIGENCE</div><h1>產業分析</h1><p>產業研究資訊與代表公司行情分開呈現，行情依交易所資料更新。</p></div><span class="data-pill">行情資料日期 <span id="industry-data-date">--</span></span></div>
+        <div class="page-heading"><div><div class="eyebrow">SECTOR INTELLIGENCE</div><h1>產業分析</h1><p>產業研究與行情分開呈現；行情標示盤中或盤後狀態及更新時間。</p></div><span class="data-pill">行情資料日期 <span id="industry-data-date">--</span></span></div>
         <section class="panel"><div class="section-head"><div><h2>交易所產業類股指數</h2><p>僅顯示 TWSE 公布的類股漲跌幅</p></div></div><div id="industry-bars" class="industry-list"></div></section>
-        <section class="panel"><div class="section-head"><div><h2>產業代表公司</h2><p>官方盤後收盤價、漲跌幅與個股當日市場觀察</p></div><select id="industry-filter" aria-label="篩選產業"><option value="全部">全部產業</option></select></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>市場分類</th><th>產業</th><th>收盤價</th><th>漲跌幅</th><th>當日觀察</th></tr></thead><tbody id="industry-table"></tbody></table></div></section>
+        <section class="panel"><div class="section-head"><div><h2>產業代表公司</h2><p>盤中行情服務啟用後更新；未連線時顯示官方盤後價與資料日期</p></div><select id="industry-filter" aria-label="篩選產業"><option value="全部">全部產業</option></select></div><div class="table-wrap"><table><thead><tr><th>代號</th><th>公司</th><th>市場分類</th><th>產業</th><th>價格</th><th>漲跌幅</th><th>當日觀察</th></tr></thead><tbody id="industry-table"></tbody></table></div></section>
       </section>
 
       <section class="page" id="page-asic">
@@ -122,8 +122,9 @@
         <section class="panel sources"><h3>公司公開資訊</h3><a href="https://www.alchip.com/public/index.php/tw/Investors/financials/overview" target="_blank" rel="noreferrer">世芯-KY 投資人關係 ↗</a><a href="https://www.guc-asic.com/tw/solutions/ASICDesignService/SoC" target="_blank" rel="noreferrer">創意 ASIC 設計服務 ↗</a><a href="https://www.faraday-tech.com/tw/content/IR/InvestorRelations" target="_blank" rel="noreferrer">智原投資人關係 ↗</a></section>
       </section>
     </main>
-    <footer>台灣市場洞察 · 行情與三大法人資料來自臺灣證券交易所及證券櫃檯買賣中心公開盤後資料，並標示資料日期。本網站僅供研究參考，不構成投資建議。</footer>
+    <footer>台灣市場洞察 · 盤後資料來自臺灣證券交易所及證券櫃檯買賣中心；盤中行情只在授權資料服務連線時呈現，並標示來源、延遲與更新時間。本網站僅供研究參考，不構成投資建議。</footer>
   </div>
+  <script src="assets/live-config.js"></script>
   <script src="assets/app.js"></script>
   <script src="assets/kline.js"></script>
 </body>
