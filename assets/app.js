@@ -62,12 +62,20 @@ async function refreshLiveMarket(){
   try{
     const response=await fetch(LIVE_FEED_URL,{cache:"no-store"});if(!response.ok)throw new Error("行情服務回應 "+response.status);
     const incoming=await response.json();
-    if(!incoming?.updatedAt||!incoming?.indices?.taiex||!incoming?.indices?.tpex||!Array.isArray(incoming.sectors)||!Array.isArray(incoming.quotes))throw new Error("盤中行情欄位不完整");
-    const time=Date.parse(incoming.updatedAt);if(!Number.isFinite(time)||Date.now()-time>120000)throw new Error("行情資料超過兩分鐘未更新");
+    const validIndex=index=>index&&numeric(index.close)>0&&numeric(index.change)!==null&&numeric(index.changePct)!==null&&/^\d{4}-\d{2}-\d{2}$/.test(String(index.date||""));
+    const sourceName=String(incoming?.source||"").trim(),delaySeconds=numeric(incoming?.delaySeconds);
+    if(!incoming?.updatedAt||!validIndex(incoming?.indices?.taiex)||!validIndex(incoming?.indices?.tpex)||!Array.isArray(incoming.sectors)||!Array.isArray(incoming.quotes)||!sourceName||delaySeconds===null||delaySeconds<0)throw new Error("盤中行情欄位不完整");
+    if(!incoming.sectors.length||incoming.sectors.some(row=>!row?.name||numeric(row.changePct)===null))throw new Error("類股行情資料不完整");
+    const expectedSectors=new Set((dailyMarketData?.sectors||[]).map(row=>String(row.name||"")));
+    const receivedSectors=new Set(incoming.sectors.map(row=>String(row.name||"")));
+    if(!expectedSectors.size||[...expectedSectors].some(name=>!receivedSectors.has(name))||receivedSectors.size!==incoming.sectors.length)throw new Error("行情服務未涵蓋全部類股");
+    const time=Date.parse(incoming.updatedAt),ageMs=Date.now()-time;if(!Number.isFinite(time)||ageMs< -30000||ageMs>120000)throw new Error("行情資料時間無效或已超過兩分鐘");
     const key=row=>String(row.market||"")+"::"+String(row.code||"");
+    const validQuote=row=>row&&String(row.market||"").trim()&&String(row.code||"").trim()&&String(row.name||"").trim()&&String(row.industry||"").trim()&&/^\d{4}-\d{2}-\d{2}$/.test(String(row.date||""))&&numeric(row.close)>0&&numeric(row.change)!==null&&numeric(row.changePct)!==null;
+    if(!incoming.quotes.length||incoming.quotes.some(row=>!validQuote(row)))throw new Error("個股行情欄位不完整");
     const received=new Set(incoming.quotes.map(key)),expected=new Set((dailyMarketData?.quotes||[]).map(key));
-    const missing=[...expected].filter(item=>!received.has(item)).length;if(missing)throw new Error("行情服務未涵蓋全部標的");
-    marketData={...dailyMarketData,...incoming,institutions:dailyMarketData?.institutions||{},live:{source:incoming.source||"行情服務",updatedAt:incoming.updatedAt,delaySeconds:Number(incoming.delaySeconds)||0}};
+    const missing=[...expected].filter(item=>!received.has(item)).length;if(!expected.size||missing||received.size!==expected.size||received.size!==incoming.quotes.length)throw new Error("行情服務標的重複或未涵蓋全部標的");
+    marketData={...dailyMarketData,...incoming,institutions:dailyMarketData?.institutions||{},live:{source:sourceName,updatedAt:incoming.updatedAt,delaySeconds}};
     renderMarket();
     const age=Math.max(Number(marketData.live.delaySeconds)||0,Math.max(0,Math.floor((Date.now()-time)/1000)));
     setMarketStatus((age<=15?"盤中行情":"延遲約 "+age+" 秒")+" · "+marketData.live.source+" · "+updateTime(time));
