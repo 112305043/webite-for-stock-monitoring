@@ -521,10 +521,67 @@ def fetch_twse_institution_history(latest_day, latest_amounts):
     return history
 
 
+def fetch_taifex_night_futures(errors):
+    source_url = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut"
+    try:
+        records = fetch_json(source_url)
+        if not isinstance(records, list):
+            raise ValueError("期交所每日行情回傳格式無法辨識")
+        candidates = []
+        for row in records:
+            if not isinstance(row, dict):
+                continue
+            session = re.sub(r"\s+", "", str(find_value(row, "TradingSession", "交易時段") or "")).casefold()
+            if session not in {"盤後", "afterhours", "after_hours", "after-hours", "night"}:
+                continue
+            contract = str(find_value(row, "Contract", "契約", "商品代號") or "").strip().upper()
+            month = str(find_value(row, "ContractMonth(Week)", "ContractMonth", "到期月份(週別)", "到期月份") or "").strip()
+            month = re.sub(r"\s+", "", month)
+            if contract != "TX" or not re.fullmatch(r"\d{6}", month):
+                continue
+            night_date = normalize_date(find_value(row, "Date", "日期", "交易日期"))
+            opening = clean_number(find_value(row, "Open", "開盤價"))
+            high = clean_number(find_value(row, "High", "最高價"))
+            low = clean_number(find_value(row, "Low", "最低價"))
+            last = clean_number(find_value(row, "Last", "最後成交價"))
+            change = clean_number(find_value(row, "Change", "漲跌價", "漲跌"))
+            change_pct = clean_number(find_value(row, "%", "ChangePercent", "ChangePct", "漲跌%", "漲跌百分比"))
+            volume = clean_number(find_value(row, "Volume", "成交量"))
+            if not night_date or None in (opening, high, low, last, volume) or volume <= 0:
+                continue
+            if high < max(opening, last) or low > min(opening, last):
+                continue
+            candidates.append({
+                "date": night_date,
+                "session": "盤後",
+                "contract": contract,
+                "contractMonth": month,
+                "open": opening,
+                "high": high,
+                "low": low,
+                "last": last,
+                "change": change,
+                "changePct": change_pct,
+                "volume": int(volume),
+                "source": source_url,
+                "sessionHours": "15:00–次日05:00",
+            })
+        if not candidates:
+            errors.append({"source": "TAIFEX 台股期貨夜盤", "message": "期交所最新每日行情尚無可辨識的 TX 盤後資料。"})
+            return None
+        # The most actively traded monthly TX contract is the displayed front-runner.
+        candidates.sort(key=lambda item: (-item["volume"], item["contractMonth"]))
+        return candidates[0]
+    except (HTTPError, URLError, TimeoutError, ValueError, TypeError, AttributeError) as exc:
+        errors.append({"source": "TAIFEX 台股期貨夜盤", "message": str(exc)[:220]})
+        return None
+
+
 def main():
     errors = []; industry_by_code = fetch_industry_map(errors)
     taiEX, sectors, twse_quotes = fetch_twse_market(errors, industry_by_code)
     otc_index = fetch_tpex_index(errors)
+    night_futures = fetch_taifex_night_futures(errors)
     try:
         tpex_raw = fetch_json(f"{TPEX_OPEN}/tpex_mainboard_daily_close_quotes")
         tpex_quotes = parse_quotes(tpex_raw, "上櫃", errors, industry_by_code=industry_by_code)
@@ -569,9 +626,14 @@ def main():
     tpex_output.parent.mkdir(parents=True, exist_ok=True)
     tpex_output.write_text(json.dumps({"stat": "OK", "fields": ["資料日期", "開市", "最高價", "最低價", "收市"], "data": tpex_history}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Index history rows: TWSE {len(taiex_history)}; TPEx {len(tpex_history)}")
+    if night_futures:
+        print(f"TAIFEX TX after-hours date={night_futures['date']}; contract={night_futures['contractMonth']}; last={night_futures['last']}")
+    else:
+        print("TAIFEX TX after-hours data unavailable")
     payload = {
         "updatedAt": datetime.now(TZ_TAIPEI).isoformat(timespec="seconds"),
         "indices": {"taiex": taiEX, "tpex": otc_index},
+        "futures": {"taiexNight": night_futures},
         "markets": {
             "twse": {"date": twse_days[-1] if twse_days else None, "count": len(twse_quotes)},
             "tpex": {"date": tpex_days[-1] if tpex_days else None, "count": len(tpex_quotes)},
@@ -590,6 +652,7 @@ def main():
                 "https://www.twse.com.tw/zh/trading/foreign/bfi82u.html",
                 "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
                 "https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary",
+            "https://openapi.taifex.com.tw/v1/DailyMarketReportFut",
             ],
         },
         "errors": errors,
