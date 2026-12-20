@@ -564,6 +564,11 @@ def main():
     taiex_output = ROOT / "data" / "taiex-history.json"
     taiex_output.parent.mkdir(parents=True, exist_ok=True)
     taiex_output.write_text(json.dumps({"stat": "OK", "fields": ["日期", "開盤指數", "最高指數", "最低指數", "收盤指數"], "data": taiex_history}, ensure_ascii=False, indent=2), encoding="utf-8")
+    tpex_history = fetch_tpex_index_history(latest_market_date, errors)
+    tpex_output = ROOT / "data" / "tpex-index-history.json"
+    tpex_output.parent.mkdir(parents=True, exist_ok=True)
+    tpex_output.write_text(json.dumps({"stat": "OK", "fields": ["資料日期", "開市", "最高價", "最低價", "收市"], "data": tpex_history}, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Index history rows: TWSE {len(taiex_history)}; TPEx {len(tpex_history)}")
     payload = {
         "updatedAt": datetime.now(TZ_TAIPEI).isoformat(timespec="seconds"),
         "indices": {"taiex": taiEX, "tpex": otc_index},
@@ -638,6 +643,43 @@ def fetch_twse_taiex_history(latest_day, errors):
             year, month = year + 1, 1
         else:
             month += 1
+    return [rows[day] for day in sorted(rows)]
+
+
+def fetch_tpex_index_history(latest_day, errors):
+    if not latest_day:
+        return []
+    latest = date.fromisoformat(latest_day)
+    start = latest - timedelta(days=180)
+    rows = {}
+    year, month = start.year, start.month
+    while (year, month) <= (latest.year, latest.month):
+        params = urlencode({"date": f"{year}/{month:02d}/01", "response": "json"})
+        try:
+            payload = fetch_json(f"https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?{params}")
+            if not isinstance(payload, dict):
+                raise ValueError("櫃買指數歷史資料回傳格式無法辨識")
+            table = next((item for item in (payload.get("tables") or []) if isinstance(item, dict) and isinstance(item.get("data"), list)), None)
+            table_rows = table.get("data", []) if table else payload.get("data", [])
+            for row in table_rows if isinstance(table_rows, list) else []:
+                if not isinstance(row, (list, tuple)) or len(row) < 5:
+                    continue
+                day = normalize_date(row[0])
+                values = [clean_number(value) for value in row[1:5]]
+                if not day or any(value is None for value in values):
+                    continue
+                parsed_day = date.fromisoformat(day)
+                opening, high, low, close = values
+                if start <= parsed_day <= latest and high >= max(opening, close) and low <= min(opening, close):
+                    rows[day] = [day, opening, high, low, close]
+        except (HTTPError, URLError, TimeoutError, ValueError, TypeError, KeyError) as exc:
+            errors.append({"source": f"TPEx 櫃買指數歷史資料 {year}-{month:02d}", "message": str(exc)[:220]})
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+    if not rows:
+        errors.append({"source": "TPEx 櫃買指數歷史資料", "message": "近六個月沒有取得可辨識的官方 OHLC 日線。"})
     return [rows[day] for day in sorted(rows)]
 
 
