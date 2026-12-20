@@ -62,26 +62,26 @@
         </section>
 
         <section class="panel chart-panel">
-          <div class="section-head chart-heading"><div><div class="eyebrow">OFFICIAL DAILY OHLCV</div><h2>個股歷史 K 線</h2><p>搜尋上市股票代號或名稱，查看官方日線開高低收與成交量。</p></div><span class="section-index">02 / K-LINE</span></div>
+          <div class="section-head chart-heading"><div><div class="eyebrow">OFFICIAL DAILY OHLC</div><h2>大盤與個股歷史 K 線</h2><p>直接點選加權指數大盤，或搜尋上市個股，查看官方日線開高低收。</p></div><span class="section-index">02 / K-LINE</span></div>
           <form id="history-search" class="search-form history-search-form">
             <label class="sr-only" for="history-query">輸入要查看 K 線的股票代號或名稱</label>
             <input id="history-query" type="search" placeholder="例如 2330、台積電、3661 世芯-KY" autocomplete="off">
             <button class="primary-button" type="submit">查詢 K 線 <span>→</span></button>
           </form>
-          <div id="history-search-results" class="history-search-results" aria-live="polite"></div>
+          <div class="history-market-shortcuts"><button class="history-market-button" id="history-taiex-button" type="button">◈ 加權指數大盤 K 線 <span>查看趨勢 →</span></button></div>          <div id="history-search-results" class="history-search-results" aria-live="polite"></div>
           <div class="chart-controls history-controls">
             <div class="segmented" aria-label="K 線日期範圍">
               <button class="choice active" type="button" data-history-days="30">近 1 個月</button>
               <button class="choice" type="button" data-history-days="90">近 3 個月</button>
               <button class="choice" type="button" data-history-days="180">近 6 個月</button>
             </div>
-            <span id="history-status" class="chart-note" aria-live="polite">輸入代號或名稱後選擇上市股票，即可載入官方 K 線。</span>
+            <span id="history-status" class="chart-note" aria-live="polite">可直接點選加權指數，或輸入代號／名稱選擇上市股票。</span>
           </div>
           <div id="candle-chart" class="chart history-candle-chart" aria-live="polite"><div class="data-message">請輸入股票代號或名稱，開始查看歷史日 K 線。</div></div>
           <div class="chart-legend history-legend">
             <span><i class="kline-rise"></i>收盤高於或等於開盤</span>
             <span><i class="kline-fall"></i>收盤低於開盤</span>
-            <span class="chart-disclaimer">成交量以張顯示。上市 K 線取自 <a href="https://www.twse.com.tw/zh/trading/historical/stock-day.html" target="_blank" rel="noreferrer">TWSE 官方個股日成交資訊 ↗</a>；上櫃歷史行情：<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/info/stock-pricing.html" target="_blank" rel="noreferrer">TPEx 個股日成交資訊 ↗</a>；上櫃日資料不含鉅額交易。</span>
+            <span class="chart-disclaimer">個股成交量以張顯示；加權指數只呈現指數開高低收，不混用個股成交量。大盤日線取自 <a href="https://www.twse.com.tw/zh/indices/taiex/mi-5min-hist.html" target="_blank" rel="noreferrer">TWSE 加權指數歷史資料 ↗</a>，上市個股取自 <a href="https://www.twse.com.tw/zh/trading/historical/stock-day.html" target="_blank" rel="noreferrer">TWSE 個股日成交資訊 ↗</a>；上櫃個股請至 <a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/info/stock-pricing.html" target="_blank" rel="noreferrer">TPEx 個股日成交資訊 ↗</a> 查詢。</span>
           </div>
         </section>
 
