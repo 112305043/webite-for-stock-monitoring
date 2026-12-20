@@ -560,6 +560,10 @@ def main():
     quotes = sorted(twse_quotes + tpex_quotes, key=lambda row: (row["market"], row["code"]))
     twse_days = sorted({row["date"] for row in twse_quotes if row["date"]})
     tpex_days = sorted({row["date"] for row in tpex_quotes if row["date"]})
+    taiex_history = fetch_twse_taiex_history(latest_market_date, errors)
+    taiex_output = ROOT / "data" / "taiex-history.json"
+    taiex_output.parent.mkdir(parents=True, exist_ok=True)
+    taiex_output.write_text(json.dumps({"stat": "OK", "fields": ["日期", "開盤指數", "最高指數", "最低指數", "收盤指數"], "data": taiex_history}, ensure_ascii=False, indent=2), encoding="utf-8")
     payload = {
         "updatedAt": datetime.now(TZ_TAIPEI).isoformat(timespec="seconds"),
         "indices": {"taiex": taiEX, "tpex": otc_index},
@@ -605,6 +609,36 @@ def main():
             print(f"Verified target {code}: close={target['close']}; change={target['change']}; date={target['date']}; source market={target['market']}")
     for error in errors:
         print(f"Data source unavailable: {error['source']}: {error['message']}")
+
+
+def fetch_twse_taiex_history(latest_day, errors):
+    if not latest_day:
+        return []
+    latest = date.fromisoformat(latest_day)
+    start = latest - timedelta(days=180)
+    rows = {}
+    year, month = start.year, start.month
+    while (year, month) <= (latest.year, latest.month):
+        params = urlencode({"response": "json", "date": f"{year}{month:02d}01"})
+        try:
+            payload = fetch_json(f"https://www.twse.com.tw/indicesReport/MI_5MINS_HIST?{params}")
+            if payload.get("stat") == "OK":
+                for row in payload.get("data") or []:
+                    if not isinstance(row, (list, tuple)) or len(row) < 5:
+                        continue
+                    day = normalize_date(row[0])
+                    values = [clean_number(value) for value in row[1:5]]
+                    if day and all(value is not None for value in values):
+                        parsed_day = date.fromisoformat(day)
+                        if start <= parsed_day <= latest:
+                            rows[day] = [day, *values]
+        except (HTTPError, URLError, TimeoutError, ValueError, TypeError) as exc:
+            errors.append({"source": f"TWSE 加權指數歷史資料 {year}-{month:02d}", "message": str(exc)[:220]})
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+    return [rows[day] for day in sorted(rows)]
 
 
 if __name__ == "__main__":
